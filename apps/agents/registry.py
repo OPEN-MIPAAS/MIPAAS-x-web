@@ -1,7 +1,7 @@
 """Agent registry: add agents with the @agent decorator.
 
 An agent is a function ``(inputs: dict, backend: BackendClient) -> dict``. ``inputs`` on the decorator is the
-JSON Schema of that dict; GET /agents publishes it and mcp_server.py turns it into the MCP tool's input schema.
+JSON Schema of that dict; GET /agents publishes it and the MCP agents toolset (apps/mcp) turns it into the tool's input schema.
 
     from registry import agent
 

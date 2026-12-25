@@ -5,7 +5,7 @@ use url::{Host, Url};
 
 use crate::error::{AppError, AppResult};
 
-/// Matches the backend's documented default (apps/backend/wsgi.py).
+/// Matches the API's default PORT (apps/server/.env.example).
 pub const DEFAULT_SERVER: &str = "http://127.0.0.1:8080";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

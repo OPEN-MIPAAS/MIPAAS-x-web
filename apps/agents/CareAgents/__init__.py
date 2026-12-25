@@ -1,6 +1,6 @@
-"""Care agents: work on record data the MIPAAS backend prepared, for the person who asked.
+"""Care agents: work on record data the MIPAAS API prepared, for the person who asked.
 
-The backend (apps/backend/app/services/agents.py) decides who may run what, reads the input under
+The API (apps/server/src/modules/agents/agents.service.ts) decides who may run what, reads the input under
 that person's permissions, removes identifiers, and says whether a language model may see it
 (``llm_allowed``: the patient consented). These agents compute the result with rules, optionally
 let the model reword it, check that wording (guard.py) and return it. They keep nothing.

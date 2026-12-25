@@ -27,7 +27,7 @@ def _result(overlay: str, upload_id: str = "abc123") -> str:
 
 
 def test_overlay_as_the_mcp_server_sends_it_is_attached():
-    # mcp_server.py rewrites agent file paths to full agents-server URLs.
+    # The MCP agents toolset (apps/mcp) rewrites agent file paths to full agents-server URLs.
     url = f"{chat_server.AGENTS_URL}/xai/abc123/image/Pleural_Effusion.png"
     out = chat_server._attachments("xai_cxr_report", _result(url), _files())
     assert out == [{"kind": "image", "label": "Pleural Effusion", "url": "/media/xai/abc123/image/Pleural_Effusion.png"}]

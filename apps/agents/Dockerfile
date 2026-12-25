@@ -3,7 +3,7 @@
 #   docker build -t mipaas-agents apps/agents
 # Callers must send X-Agents-Key: AGENTS_SERVICE_KEY. Without the variable the service refuses
 # every call that doesn't come from inside the container.
-# The patient chat (chat_server.py) is not part of this image yet; see docs/AGENTS.md.
+# The patient chat (chat_server.py) is not part of this image yet; see docs/ai/agents.md.
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \

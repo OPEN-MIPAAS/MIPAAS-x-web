@@ -1,48 +1,53 @@
-# ─────────────────────────────────────────────────────────────
-# MiPAAS Dedicated Central Database Stack
-# Spin up with: docker compose -f infra/database/docker-compose.db.yml up -d
-# ─────────────────────────────────────────────────────────────
+# MIPAAS development data stack: PostgreSQL, Redis and the Adminer table browser.
+#
+#   docker compose -f infra/database/docker-compose.db.yml up -d
+#   npm run migrate -w @mipaas/server        # apply apps/server/migrations
+#
+# Every port is bound to 127.0.0.1: the password below is public, so nothing here may be reachable
+# from the network. Production uses infra/deploy/docker-compose.yml instead.
 
 services:
   postgres:
     image: postgres:16-alpine
     container_name: mipaas_central_postgres
-    restart: always
+    restart: unless-stopped
     environment:
       POSTGRES_USER: mipaas
       POSTGRES_PASSWORD: mipaas_dev_pass
       POSTGRES_DB: mipaas_central
     ports:
-      - "5432:5432"
+      - '127.0.0.1:5432:5432'
     volumes:
       - postgres_central_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mipaas -d mipaas_central"]
+      test: ['CMD-SHELL', 'pg_isready -U mipaas -d mipaas_central']
       interval: 5s
       timeout: 5s
       retries: 5
 
-  # Record events from the API to the patient chat (app/services/events.py), and shared rate limits.
-  # Set REDIS_URL=redis://127.0.0.1:6379/0 for the API and the chat service.
+  # Job queues (BullMQ requires the noeviction policy), shared rate limits, and the record events the
+  # API writes for the patient chat (apps/server/src/modules/events/record-events.ts).
+  # Set REDIS_URL=redis://127.0.0.1:6379/0 for the API, the worker and the chat service.
   redis:
     image: redis:7-alpine
     container_name: mipaas_central_redis
-    restart: always
+    restart: unless-stopped
+    command: ['redis-server', '--maxmemory-policy', 'noeviction']
     ports:
-      - "127.0.0.1:6379:6379"
+      - '127.0.0.1:6379:6379'
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 5
 
-  # Web GUI for inspecting and editing tables
+  # Web GUI for inspecting tables: http://127.0.0.1:8088 (server: postgres)
   adminer:
     image: adminer:latest
     container_name: mipaas_central_adminer
-    restart: always
+    restart: unless-stopped
     ports:
-      - "8088:8080"
+      - '127.0.0.1:8088:8080'
     depends_on:
       - postgres
     environment:

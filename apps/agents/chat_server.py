@@ -1,4 +1,4 @@
-"""Patient-portal chat service: an LLM (Groq or xAI's Grok), with our agents reached through the MCP server.
+"""Patient-portal chat service: an LLM (Groq or xAI's Grok), with our agents reached through MCP.
 
 The browser calls it through the Next.js rewrite /api/chat/* (apps/frontend/next.config.ts), which forwards
 the patient's session cookie. Every request is checked against the backend's /api/v1/auth/session and must
@@ -13,20 +13,22 @@ events after the conversation's cursor, fetches the X-rays from the backend with
 consent check as the tool), and gives the model a short "record update" note, so it knows about an X-ray the
 patient uploaded on the X-rays page without being asked. Without consent, nothing is added.
 
-Runs in the MCP venv and starts mcp_server.py itself. From the repo root:
+Runs in the MCP venv and starts the MIPAAS MCP server's agents toolset itself (apps/mcp, over stdio), so it
+needs Node.js and `npm install` at the repo root. From the repo root:
 
     .venv-mcp\\Scripts\\python apps\\agents\\chat_server.py
 
 Env (apps/agents/.env): CHAT_PROVIDER (groq, the default, or xai), GROQ_API_KEY or XAI_API_KEY to match,
 CHAT_MODEL (default openai/gpt-oss-120b on Groq, grok-4.7 on xAI), MIPAAS_BACKEND_URL, MIPAAS_AGENTS_URL,
-CHAT_PORT (default 8200), REDIS_URL (the same Redis as the API; without it there are no record updates).
+CHAT_PORT (default 8200), REDIS_URL (the same Redis as the API; without it there are no record updates),
+MIPAAS_NODE (the Node.js executable, default `node` on PATH).
 """
 
 import json
 import logging
 import os
 import re
-import sys
+import shutil
 import time
 import uuid
 from collections import OrderedDict
@@ -54,7 +56,10 @@ import record_events  # noqa: E402
 BACKEND_URL = os.getenv("MIPAAS_BACKEND_URL", "http://127.0.0.1:8080").rstrip("/")
 AGENTS_URL = os.getenv("MIPAAS_AGENTS_URL", "http://127.0.0.1:8100").rstrip("/")
 PORT = int(os.getenv("CHAT_PORT", "8200"))
-MCP_SERVER = Path(__file__).with_name("mcp_server.py")
+# The MCP server's agents toolset: the TypeScript source (Node runs it directly, so it is never a stale build),
+# else the built file for deployments that ship only dist/.
+MCP_DIR = Path(__file__).resolve().parents[1] / "mcp"
+MCP_ENTRY = next((p for p in (MCP_DIR / "src" / "main.ts", MCP_DIR / "dist" / "main.js") if p.is_file()), None)
 
 CHAT_TOOLS = {"xai_cxr_report", "voice_translate"}
 SERVICE_HEADERS = {"X-Agents-Key": os.environ["AGENTS_SERVICE_KEY"]} if os.getenv("AGENTS_SERVICE_KEY") else {}
@@ -511,7 +516,10 @@ async def _http_error(request: Request, exc: HTTPException) -> Response:
 
 @asynccontextmanager
 async def lifespan(app: Starlette):
-    server = StdioServerParameters(command=sys.executable, args=[str(MCP_SERVER)], env=dict(os.environ))
+    node = shutil.which(os.getenv("MIPAAS_NODE", "node"))
+    if node is None or MCP_ENTRY is None:
+        raise RuntimeError("the chat service needs Node.js and apps/mcp (run `npm install` at the repo root)")
+    server = StdioServerParameters(command=node, args=[str(MCP_ENTRY), "--toolset", "agents"], env=dict(os.environ))
     async with Client(server, read_timeout_seconds=TOOL_TIMEOUT) as mcp:
         app.state.mcp = mcp
         yield

@@ -1,0 +1,33 @@
+{
+  "name": "mipaas",
+  "private": true,
+  "description": "MIPAAS monorepo tooling: the Node.js services (apps/server, apps/mcp) and the shared lint and format standard.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.11"
+  },
+  "workspaces": [
+    "apps/server",
+    "apps/mcp"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "eslint --max-warnings=0 apps/server apps/mcp tools",
+    "format": "prettier --write apps/server apps/mcp tools infra/deploy/nginx \"*.{json,md}\" && eslint --fix apps/server apps/mcp tools",
+    "format:check": "node tools/format-check.js",
+    "test": "npm run test --workspaces"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.2",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-n": "^18.5.0",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

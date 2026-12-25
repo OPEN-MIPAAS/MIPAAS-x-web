@@ -1,0 +1,19 @@
+# Build context for apps/server/Dockerfile is the repository root: send only what the image needs.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.claude
+data
+ml
+docs
+infra
+apps/frontend
+apps/desktop
+apps/agents
+apps/inference
+apps/server/test
+**/*.log

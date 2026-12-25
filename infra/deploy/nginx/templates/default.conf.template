@@ -1,0 +1,141 @@
+# MIPAAS edge (nginx). The official image renders this template with envsubst at start-up
+# (/etc/nginx/templates/*.template -> /etc/nginx/conf.d/), substituting ${MIPAAS_DOMAIN}. It is named
+# default.conf so it replaces the image's stock welcome-page server.
+#
+# References:
+#   proxying and keepalive   https://nginx.org/en/docs/http/ngx_http_proxy_module.html
+#                            https://nginx.org/en/docs/http/ngx_http_upstream_module.html#keepalive
+#   rate and connection limits  https://nginx.org/en/docs/http/ngx_http_limit_req_module.html
+#                            https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html
+#   TLS                      https://nginx.org/en/docs/http/ngx_http_ssl_module.html
+#                            Mozilla SSL Configuration Generator, "intermediate" (https://ssl-config.mozilla.org)
+
+# Per-client limits in front of the API's own (defence in depth against floods and guessing).
+limit_req_zone $binary_remote_addr zone=mipaas_auth:10m rate=30r/m;
+limit_req_zone $binary_remote_addr zone=mipaas_api:20m rate=30r/s;
+limit_conn_zone $binary_remote_addr zone=mipaas_conn:10m;
+limit_req_status 429;
+limit_conn_status 429;
+
+# Access log without query strings or Referer (e-mailed verification and reset links carry their token
+# in the query string), with the request id the API logs too (X-Request-ID below), so one request can be
+# followed through both.
+log_format mipaas '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status '
+                  '$body_bytes_sent "$http_user_agent" request_id=$request_id '
+                  'request_time=$request_time upstream_time=$upstream_response_time';
+
+upstream mipaas_api {
+    server api:8080;
+    keepalive 32;
+}
+
+upstream mipaas_web {
+    server web:3000;
+    keepalive 16;
+}
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
+# Requests for any other host name (scanners, requests by IP address) get no answer: 444 closes the
+# connection, and TLS handshakes for unknown names are refused before a certificate is sent
+# (ssl_reject_handshake, ngx_http_ssl_module).
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    access_log /var/log/nginx/access.log mipaas;
+    return 444;
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${MIPAAS_DOMAIN};
+    access_log /var/log/nginx/access.log mipaas;
+
+    # Let's Encrypt HTTP-01 challenges (certbot --webroot).
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name ${MIPAAS_DOMAIN};
+    access_log /var/log/nginx/access.log mipaas;
+
+    ssl_certificate     /etc/letsencrypt/live/${MIPAAS_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${MIPAAS_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:MozSSL:10m;
+    ssl_session_tickets off;
+
+    server_tokens off;
+    # One HSTS header for every response (the upstreams' copies are hidden below).
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+
+    client_header_timeout 15s;
+    client_body_timeout 30s;
+    send_timeout 60s;
+    keepalive_timeout 65s;
+    client_max_body_size 30m;
+    limit_conn mipaas_conn 50;
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types application/json text/css application/javascript image/svg+xml;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    # The API trusts exactly one proxy (TRUST_PROXY=1): the address nginx appends here.
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Request-ID $request_id;
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header X-Powered-By;
+
+    # Sign-in, sign-up, codes and resets: a tight per-address budget.
+    location ~ ^/api/v1/auth/(login|register|mfa/verify|password|phone|verify-email) {
+        limit_req zone=mipaas_auth burst=10 nodelay;
+        proxy_set_header Connection "";
+        proxy_pass http://mipaas_api;
+    }
+
+    location /api/v1/ {
+        limit_req zone=mipaas_api burst=60 nodelay;
+        proxy_set_header Connection "";
+        # Uploads wait (bounded) for the model's reading; everything else answers quickly.
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        proxy_request_buffering on;
+        proxy_pass http://mipaas_api;
+    }
+
+    location / {
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 600s;
+        proxy_pass http://mipaas_web;
+    }
+}

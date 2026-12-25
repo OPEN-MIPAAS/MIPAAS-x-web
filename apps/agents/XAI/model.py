@@ -1,9 +1,9 @@
-"""Chest X-ray model for the XAI agent: the CheXpert ensemble the backend also runs.
+"""Chest X-ray model for the XAI agent: the CheXpert ensemble the model service also runs.
 
-``ensemble.py`` is an identical copy of apps/backend/app/services/cxr_ensemble.py (tests/test_xai_model.py
-fails if they differ), so the agent scores exactly what the backend scores. Preprocessing matches the
-backend's dicom_service: DICOM modality and VOI look-up tables, MONOCHROME1 inversion, robust 8-bit
-scaling; other formats as 8-bit grayscale.
+``ensemble.py`` is an identical copy of apps/inference/mipaas_inference/cxr_ensemble.py
+(tests/test_xai_model.py fails if they differ), so the agent scores exactly what the model service scores.
+Preprocessing matches the model service's chest_xray module: DICOM modality and VOI look-up tables,
+MONOCHROME1 inversion, robust 8-bit scaling; other formats as 8-bit grayscale.
 """
 
 from __future__ import annotations

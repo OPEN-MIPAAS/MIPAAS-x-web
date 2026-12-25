@@ -1,4 +1,4 @@
-"""Reads the record events the MIPAAS API writes to Redis (apps/backend/app/services/events.py).
+"""Reads the record events the MIPAAS API writes to Redis (apps/server/src/modules/events/record-events.ts).
 
 One stream per patient, `mipaas:patient:<user_id>:events`, with entries such as
 {type: "xray.added", study_id, status, severity, at}. The chat service keeps a cursor per conversation and,

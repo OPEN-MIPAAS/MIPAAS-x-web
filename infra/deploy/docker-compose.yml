@@ -1,52 +1,88 @@
-# MIPAAS production stack on one host: HTTPS edge, web app, API, PostgreSQL, Redis.
+# MIPAAS production stack on one host.
 #
-#   cp infra/deploy/.env.example infra/deploy/.env      # then fill in every value
+#   cp infra/deploy/.env.example infra/deploy/.env              # fill in every value
+#   sh infra/deploy/nginx/init-letsencrypt.sh you@example.org    # once per host: TLS certificate
 #   docker compose -f infra/deploy/docker-compose.yml --env-file infra/deploy/.env up -d --build
 #
-# The `migrate` service applies database migrations and exits; the API starts only after it
-# succeeds. The API refuses to start if the configuration is unsafe (apps/backend/app/preflight.py).
-# AI agents (optional): set AGENTS_URL=http://agents:8100 and AGENTS_SERVICE_KEY in .env and start with
-# `--profile agents`. Without AGENTS_URL the product runs with the agents switched off.
+#   edge       nginx: TLS, HTTP->HTTPS, security headers, per-address limits, proxy to web and api
+#   certbot    renews the Let's Encrypt certificate (webroot)
+#   web        Next.js
+#   api        Node.js API (stateless: scale with `--scale api=N`)
+#   worker     background jobs: imaging analyses, AI agent runs, e-mail, text messages (scale independently)
+#   migrate    applies database migrations, then exits; api and worker start only after it succeeds
+#   inference  the imaging models (PyTorch); internal network only
+#   agents     AI agents service (optional: --profile agents; set AGENTS_URL=http://agents:8100 and
+#              AGENTS_SERVICE_KEY, or the product runs with the agents switched off)
+#   postgres   PostgreSQL 16 (a major-version change needs pg_upgrade or a dump and restore)
+#   redis      job queues, shared rate limits, record events
+#
+# Networks: `internal` has no route out (database, Redis, models); `public` is for services that must
+# reach the internet (e-mail, SMS, LLM providers) or be reached by nginx.
+#
 # Not included: the patient chat service (apps/agents/chat_server.py), off-site backups, monitoring.
-# The API already writes patient record events to Redis; if you add the chat service, give it the same
-# REDIS_URL so it hears about X-rays added on the X-rays page (docs/AGENTS.md, "Record updates").
+# If you add the chat service, give it the same REDIS_URL so it hears about X-rays added on the X-rays
+# page (docs/ai/agents.md, "Record updates").
 
 x-api-env: &api-env
-  FLASK_ENV: production
+  APP_ENV: production
   SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
   MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?set MFA_ENCRYPTION_KEY}
   DATABASE_URL: postgresql://mipaas:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/mipaas
+  DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-10}
   REDIS_URL: redis://redis:6379/0
   APP_BASE_URL: https://${MIPAAS_DOMAIN:?set MIPAAS_DOMAIN}
   CORS_ORIGINS: https://${MIPAAS_DOMAIN}
-  TRUST_PROXY: "1"
+  TRUST_PROXY: '1'
   MAIL_BACKEND: smtp
   MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
   SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  PHONE_BACKEND: ${PHONE_BACKEND:-off}
+  PHONE_CHANNEL: ${PHONE_CHANNEL:-sms}
+  TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+  TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+  TWILIO_VERIFY_SERVICE_SID: ${TWILIO_VERIFY_SERVICE_SID:-}
+  TWILIO_MESSAGING_SERVICE_SID: ${TWILIO_MESSAGING_SERVICE_SID:-}
+  TWILIO_SMS_FROM: ${TWILIO_SMS_FROM:-}
+  TWILIO_WHATSAPP_FROM: ${TWILIO_WHATSAPP_FROM:-}
+  INFERENCE_URL: http://inference:8300
+  INFERENCE_SERVICE_KEY: ${INFERENCE_SERVICE_KEY:?set INFERENCE_SERVICE_KEY}
   AGENTS_URL: ${AGENTS_URL:-}
   AGENTS_SERVICE_KEY: ${AGENTS_SERVICE_KEY:-}
   AGENTS_DISABLED: ${AGENTS_DISABLED:-}
   AGENTS_LLM_NOTICE: ${AGENTS_LLM_NOTICE:-}
+  MIPAAS_DATA_DIR: /data
 
 services:
   edge:
-    image: caddy:2-alpine
+    image: nginx:1.30-alpine
     restart: unless-stopped
     ports:
-      - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
     environment:
       MIPAAS_DOMAIN: ${MIPAAS_DOMAIN}
+    # Reload every six hours so renewed certificates are picked up without a restart.
+    command: ['/bin/sh', '-c', 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec /docker-entrypoint.sh nginx -g "daemon off;"']
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot_www:/var/www/certbot:ro
     depends_on:
       - web
       - api
+    networks: [public]
+
+  certbot:
+    image: certbot/certbot:v5.10.0
+    restart: unless-stopped
+    entrypoint: ['/bin/sh', '-c', 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done']
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+    networks: [public]
 
   web:
     build:
@@ -56,43 +92,78 @@ services:
     restart: unless-stopped
     depends_on:
       - api
+    networks: [public]
 
   api:
     build:
-      context: ../../apps/backend
+      context: ../..
+      dockerfile: apps/server/Dockerfile
     restart: unless-stopped
     environment:
       <<: *api-env
-      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
     volumes:
       - uploads:/data
-      # Trained model checkpoints (chexpert_ensemble.pth, see docs/CHEST_XRAY_MODEL.md). Read-only.
-      - ${MIPAAS_ML_HOST_DIR:-../../ml}:/ml:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    networks: [public, internal]
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+    restart: unless-stopped
+    command: ['node', 'dist/worker.js']
+    environment:
+      <<: *api-env
+      WORKER_CONCURRENCY_IMAGING: ${WORKER_CONCURRENCY_IMAGING:-2}
+    volumes:
+      - uploads:/data
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks: [public, internal]
 
   migrate:
     build:
-      context: ../../apps/backend
-    restart: "no"
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+    restart: 'no'
+    command: ['node', 'dist/cli/migrate.js']
     environment:
       <<: *api-env
-    command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
     depends_on:
       postgres:
         condition: service_healthy
+    networks: [internal]
+
+  inference:
+    build:
+      context: ../../apps/inference
+    restart: unless-stopped
+    environment:
+      INFERENCE_SERVICE_KEY: ${INFERENCE_SERVICE_KEY}
+      INFERENCE_PRELOAD: '1'
+      INFERENCE_WORKERS: ${INFERENCE_WORKERS:-1}
+    volumes:
+      # Trained checkpoints (chexpert_ensemble.pth, docs/ai/chest-xray-model.md), read-only.
+      - ${MIPAAS_ML_HOST_DIR:-../../ml}:/ml:ro
+    networks: [internal]
 
   agents:
-    profiles: ["agents"]
+    profiles: ['agents']
     build:
       context: ../../apps/agents
     restart: unless-stopped
     environment:
-      # Without it the service refuses every call from outside its container; the API refuses to start
-      # with AGENTS_URL set and no key.
       AGENTS_SERVICE_KEY: ${AGENTS_SERVICE_KEY:-}
       MIPAAS_BACKEND_URL: http://api:8080
       # Which model the agents may use for wording (only with patient consent): groq | xai | off.
@@ -103,6 +174,8 @@ services:
     volumes:
       - agents_data:/data
       - ${MIPAAS_ML_HOST_DIR:-../../ml}:/ml:ro
+    # Reached by the API; reaches the language-model providers. It needs no database or Redis.
+    networks: [public]
 
   postgres:
     image: postgres:16-alpine
@@ -114,24 +187,35 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mipaas -d mipaas"]
+      test: ['CMD-SHELL', 'pg_isready -U mipaas -d mipaas']
       interval: 5s
       timeout: 5s
       retries: 10
+    networks: [internal]
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # Queue durability: append-only persistence, and never evict keys (BullMQ requires noeviction).
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 10
+    networks: [internal]
+
+networks:
+  public: {}
+  internal:
+    internal: true
 
 volumes:
   agents_data:
+  certbot_www:
+  letsencrypt:
   postgres_data:
+  redis_data:
   uploads:
-  caddy_data:
-  caddy_config:

@@ -1,0 +1,32 @@
+{
+  "name": "@mipaas/mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MIPAAS Model Context Protocol server: the clinician toolset (calculators, record tools, agents through the API) and the agents toolset (the agents service).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.11"
+  },
+  "bin": {
+    "mipaas-mcp": "dist/main.js"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env src/main.ts",
+    "dev:http": "node --env-file-if-exists=.env src/main.ts --http",
+    "dev:agents": "node --env-file-if-exists=.env src/main.ts --toolset agents",
+    "login": "node src/login.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0"
+  }
+}

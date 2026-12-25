@@ -1,0 +1,8 @@
+# MIPAAS model service (apps/inference). CPU wheels: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+flask>=3.0,<4.0
+gunicorn>=22.0
+numpy>=1.26
+pillow>=10.4
+pydicom>=3.0
+torch>=2.2
+timm>=1.0                   # the ensemble's architectures (DenseNet-121, EfficientNetV2-S, ViT/DINOv2)

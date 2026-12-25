@@ -1,110 +1,66 @@
-# MiPAAS Central Database
+# MIPAAS database
 
-Centralized, multi-tenant relational database for **MiPAAS (Medical Image Processing As A Software Service)**.
+PostgreSQL 16 holds every record; Redis holds only queues, rate-limit windows and short-lived record
+events. The API (`apps/server`) is the only service that connects to PostgreSQL.
 
-Unifies data persistence across:
-1. **IAM & Role-Based Access Control** (Users, Roles, Sessions, HIPAA Audit Logs)
-2. **Clinical Management & OpenEMR** (Master Patient Index, Providers, Encounters with SOAP notes, Procedure Orders, Diagnostic Reports)
-3. **Consumer Health & Eka.care Hub** (ABDM Family Graphs, ABHA IDs, Medications & Adherence, Vitals, Encrypted Locker Records, Teleconsult Appointments)
-4. **Diagnostic Imaging & 9 Clinical AI Agents** (DICOM Studies & Series, Async Inference Jobs, Grad-CAM++ Overlays, Pipeline Audit Runs)
-
----
-
-## 📁 Folder Structure
+## Layout
 
 ```
-infra/database/
-├── docker-compose.db.yml     # Standalone Docker stack (PostgreSQL 16 + Adminer GUI + Redis 7)
-└── README.md                 # This guide
-
-apps/backend/app/database/    # ORM package (the single source of truth)
-├── session.py                # SQLAlchemy engine, pool, WAL mode, get_db()
-└── models/                   # base, iam, clinical, consumer_health, imaging_ai, abdm
-
-apps/backend/scripts/init_db.py   # Initialization / stats / health CLI
+infra/database/docker-compose.db.yml   development stack: PostgreSQL, Redis, Adminer (all on 127.0.0.1)
+apps/server/migrations/                plain SQL migrations, applied in file-name order
+apps/server/src/db/schema/             Drizzle table definitions (iam, patient, care, clinical)
+apps/server/src/db/migrate.ts          the migration runner
+apps/server/src/cli/manage-users.ts    account administration from the command line
 ```
 
----
+## Development
 
-## 🚀 Quick Start
-
-### 1. Initialise the schema
-The models are the single source of truth. Tables are created (never dropped) on startup, or explicitly:
-```bash
-python apps/backend/scripts/init_db.py          # create missing tables
-python apps/backend/scripts/init_db.py --stats  # row counts
-python apps/backend/scripts/init_db.py --health # connectivity
-python apps/backend/scripts/init_db.py --drop   # DESTRUCTIVE: drops every table (CLI only, never over HTTP)
-```
-
-### 2. Standalone Docker Stack (PostgreSQL 16 + Adminer GUI)
-Spin up PostgreSQL and the Adminer web management interface:
 ```bash
 docker compose -f infra/database/docker-compose.db.yml up -d
-```
-- **PostgreSQL**: `localhost:5432` (`user: mipaas`, `password: mipaas_dev_pass`, `db: mipaas_central`)
-- **Adminer Web GUI**: [http://localhost:8088](http://localhost:8088)
-
-### 3. Environment Variables
-Add to `.env` or system environment:
-```env
-# PostgreSQL only (Docker stack above, Cloud SQL, Supabase, ...)
-DATABASE_URL=postgresql://mipaas:mipaas_dev_pass@127.0.0.1:5432/mipaas_central
-
-DATABASE_POOL_SIZE=10
-DATABASE_MAX_OVERFLOW=20
+cp apps/server/.env.example apps/server/.env      # DATABASE_URL already points at this stack
+npm run migrate -w @mipaas/server
 ```
 
----
+- PostgreSQL: `127.0.0.1:5432`, user `mipaas`, password `mipaas_dev_pass`, database `mipaas_central`
+- Redis: `127.0.0.1:6379` (`REDIS_URL=redis://127.0.0.1:6379/0`; optional in development)
+- Adminer: http://127.0.0.1:8088, server `postgres`
 
-## 📊 Database Schema Index (18 Tables)
+The development API (`npm run dev -w @mipaas/server`) also applies pending migrations at start-up.
 
-| Domain | Table Name | Purpose | Key Columns |
-|--------|------------|---------|-------------|
-| **IAM** | `users` | User credentials & roles | `id`, `username`, `email`, `role`, `department`, `is_active` |
-| **IAM** | `roles` | RBAC role definitions | `id`, `name`, `title`, `permissions_json` |
-| **IAM** | `user_sessions` | Authentication tokens | `id`, `user_id`, `token_hash`, `expires_at` |
-| **IAM** | `audit_logs` | HIPAA access audit trail | `id`, `user_id`, `action`, `resource_type`, `status`, `details_json` |
-| **Clinical** | `clinical_providers` | Clinicians & Radiologists | `id`, `npi`, `fname`, `lname`, `specialty`, `facility_name` |
-| **Clinical** | `clinical_patients` | Master Patient Index (MPI) | `id`, `mrn`, `fname`, `lname`, `dob`, `gender`, `abha_id` |
-| **Clinical** | `clinical_encounters` | Visits & SOAP Notes | `id`, `patient_id`, `provider_id`, `subjective`, `objective`, `assessment`, `plan` |
-| **Clinical** | `procedure_orders` | Imaging procedure orders | `id`, `order_number`, `patient_id`, `modality`, `priority`, `status`, `linked_job_id` |
-| **Clinical** | `procedure_reports` | Signed diagnostic reports | `id`, `report_number`, `order_id`, `findings`, `impression`, `bi_rads_score`, `signed_by` |
-| **Consumer** | `family_members` | Eka.care family graph | `id`, `name`, `relation`, `age`, `abha_id`, `blood_group` |
-| **Consumer** | `medications` | Medication schedule | `id`, `member_id`, `name`, `dosage`, `frequency`, `taken_today`, `refill_days_left` |
-| **Consumer** | `vital_records` | Patient vitals | `id`, `member_id`, `vital_type`, `value`, `unit`, `status`, `recorded_at` |
-| **Consumer** | `health_records` | Encrypted health locker | `id`, `member_id`, `title`, `category`, `doctor_or_lab`, `ai_key_summary`, `tags_json` |
-| **Consumer** | `consumer_appointments` | OPD & teleconsult visits | `id`, `member_id`, `doctor_name`, `date`, `time`, `token_number`, `status` |
-| **Imaging AI** | `dicom_studies` | DICOM studies | `id`, `study_instance_uid`, `patient_id`, `modality`, `num_instances` |
-| **Imaging AI** | `dicom_series` | DICOM series | `id`, `study_id`, `series_instance_uid`, `slice_thickness`, `gcs_uri` |
-| **Imaging AI** | `diagnostic_jobs` | Asynchronous ML jobs | `id`, `disease_id`, `model_name`, `status`, `progress_pct`, `predictions_json` |
-| **Imaging AI** | `agent_workflow_runs` | 9 Clinical AI agent logs | `id`, `job_id`, `agent_id`, `agent_name`, `status`, `execution_time_ms`, `outputs_json` |
+## Migrations
 
----
+- One `.sql` file per change, named `NNNN_description.sql`, never edited after it has shipped.
+- The runner takes a PostgreSQL advisory lock, so several API or migrate containers starting at once
+  apply each file exactly once; each file runs in its own transaction and is recorded in
+  `schema_migrations`.
+- `0001_baseline.sql` recreates the schema the earlier Python backend left (Alembic head) with
+  `IF NOT EXISTS`, so it is safe on an existing production database and creates everything on a new
+  one. `0002_query_indexes.sql` adds the indexes the API's queries use.
+- In production the `migrate` service runs `node dist/cli/migrate.js` and the API and worker start only
+  after it succeeds.
 
-## 💻 Python Code Usage
+## Tables
 
-```python
-from app.database import get_db, ClinicalPatient, ProcedureOrder
+| Area     | Tables                                                                                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Identity | `users`, `user_sessions` (hashed tokens), `auth_tokens` (hashed e-mail and reset links), `mfa_recovery_codes`, `notifications`, `notification_preferences`, `email_outbox`, `audit_logs` |
+| Patient  | `patient_profiles`, `patient_daily_logs`, `patient_medications`, `patient_medication_doses`, `patient_documents`, `patient_xray_studies`                                |
+| Care     | `clinician_profiles`, `care_links` (consent scopes), `care_messages`, `clinician_reviews`, `consult_requests`                                                           |
+| Clinical | `doctor_studies`, `agent_runs`                                                                                                                                           |
 
-# Query records
-with get_db() as db:
-    patients = db.query(ClinicalPatient).filter_by(gender="Male").all()
-    for pt in patients:
-        print(pt.mrn, pt.fname, pt.lname)
+Uploaded files (X-rays, documents, previews) live on disk under `MIPAAS_DATA_DIR`, not in the database.
 
-# Insert record
-with get_db() as db:
-    order = ProcedureOrder(
-        order_number="ORD-2026-901",
-        patient_id="pat-01",
-        procedure_code="71250",
-        procedure_name="Chest CT Screening",
-        modality="CT",
-        priority="stat",
-        status="pending",
-    )
-    db.add(order)
-    # Automatically committed at the end of the context
+## Accounts from the command line
+
+```bash
+npm run users -w @mipaas/server -- list [--role doctor]
+npm run users -w @mipaas/server -- create --email a@example.org --name "Ada Lovelace" --role admin
+npm run users -w @mipaas/server -- pending-doctors
+npm run users -w @mipaas/server -- verify-doctor --email dr@clinic.example [--note "..."]
+npm run users -w @mipaas/server -- outbox [--limit 10]    # e-mails kept in the database (MAIL_BACKEND=outbox)
 ```
-    
+
+Other commands: `set-role`, `set-password`, `activate`, `deactivate`, `verify-email`, `disable-mfa`,
+`reject-doctor --reason "..."`, all by `--email`. Every change is written to `audit_logs` with the
+operator from `--by` (default: the OS user). In a production container:
+`docker compose ... run --rm api node dist/cli/manage-users.js <command>`.

@@ -106,8 +106,6 @@ docker-compose.override.yml
 
 # External / Local ML weights directory (too large for git)
 /ml/
-!**/database/models/
-!apps/backend/models/
 
 # Local Python cache
 Python/
@@ -127,8 +125,6 @@ data/**
 !data/**/
 !data/**/.gitkeep
 !data/README.md
-# Stray copy of uploaded patient files (never commit patient data)
-apps/backend/data/
 
 # Tauri desktop app (apps/desktop)
 apps/desktop/src-tauri/target/

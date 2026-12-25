@@ -25,7 +25,7 @@ export interface Doctor {
   } | null;
 }
 
-/* ---------- care connections (apps/backend/app/services/care.py) ---------- */
+/* ---------- care connections (apps/server/src/modules/care/care.service.ts) ---------- */
 
 export type CareScope = 'profile' | 'vitals' | 'medications' | 'documents' | 'xrays';
 export type LinkStatus = 'pending' | 'active' | 'declined' | 'revoked';
@@ -340,7 +340,7 @@ export interface PickedFile {
   size: number;
 }
 
-/* ---------- AI agents (apps/backend/app/services/agents.py) ---------- */
+/* ---------- AI agents (apps/server/src/modules/agents/agents.service.ts) ---------- */
 
 export type AgentRunStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 
@@ -391,12 +391,17 @@ let browserUser = typeof window !== 'undefined' && localStorage.getItem('mipaas_
   ? JSON.parse(localStorage.getItem('mipaas_desktop_user')!)
   : null;
 let browserServerUrl = typeof window !== 'undefined'
-  ? localStorage.getItem('mipaas_server_url') || 'http://127.0.0.1:8080'
-  : 'http://127.0.0.1:8080';
+  ? localStorage.getItem('mipaas_server_url') || 'http://127.0.0.1:9000'
+  : 'http://127.0.0.1:9000';
 const pickedFilesMap = new Map<string, File>();
 
 async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
-  const server = browserServerUrl.replace(/\/+$/, '');
+  const configuredServer = browserServerUrl.replace(/\/+$/, '');
+  const useViteProxy =
+    typeof window !== 'undefined' &&
+    window.location.port === '1420' &&
+    (configuredServer === 'http://127.0.0.1:9000' || configuredServer === 'http://localhost:9000');
+  const server = useViteProxy ? '' : configuredServer;
   const authHeaders: Record<string, string> = browserToken
     ? { Authorization: `Bearer ${browserToken}` }
     : {};
@@ -407,13 +412,13 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
         const res = await fetch(`${server}/api/v1/health`, { headers: { Accept: 'application/json' } });
         const data = await res.json();
         return {
-          server_url: server,
+          server_url: configuredServer,
           reachable: res.ok,
           version: data?.version || null,
         } as T;
       } catch {
         return {
-          server_url: server,
+          server_url: configuredServer,
           reachable: false,
           version: null,
         } as T;
@@ -421,7 +426,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
     }
 
     case 'set_server_url': {
-      const url = (args.url as string) || 'http://127.0.0.1:8080';
+      const url = (args.url as string) || 'http://127.0.0.1:9000';
       browserServerUrl = url.trim().replace(/\/+$/, '');
       if (typeof window !== 'undefined') {
         localStorage.setItem('mipaas_server_url', browserServerUrl);

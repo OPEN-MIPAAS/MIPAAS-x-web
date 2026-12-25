@@ -9,10 +9,19 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege for the workflow token: these jobs only read the repository.
+permissions:
+  contents: read
+
 jobs:
-  backend:
-    name: API tests and migrations
+  server:
+    name: Server and MCP server (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported release (package.json engines) and the one in the production image.
+        node: [24, 26]
     services:
       postgres:
         image: postgres:16-alpine
@@ -20,36 +29,61 @@ jobs:
           POSTGRES_USER: mipaas
           POSTGRES_PASSWORD: mipaas_dev_pass
           POSTGRES_DB: mipaas_test
-        ports: ["5432:5432"]
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U mipaas -d mipaas_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Type-check
+        run: npm run typecheck
+      - name: Lint (ESLint, zero warnings)
+        run: npm run lint
+      - name: Formatting (Prettier and the blank-line rule)
+        run: npm run format:check
+      # The API suite runs against PGlite (PostgreSQL in WebAssembly), so it needs no database service.
+      - name: Tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+      - name: Migrations on PostgreSQL 16, twice (the second run must change nothing)
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql://mipaas:mipaas_dev_pass@127.0.0.1:5432/mipaas_test
+        run: |
+          npm run migrate -w @mipaas/server
+          npm run migrate -w @mipaas/server | tee second-run.log
+          grep -q "Schema is up to date" second-run.log
+      - name: Known vulnerabilities in production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  inference:
+    name: Model service
+    runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: apps/backend
-    env:
-      MIPAAS_TEST_DATABASE_URL: postgresql://mipaas:mipaas_dev_pass@127.0.0.1:5432/mipaas_test
+        working-directory: apps/inference
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: '3.12'
           cache: pip
-          cache-dependency-path: apps/backend/requirements*.txt
+          cache-dependency-path: apps/inference/requirements.txt
       - name: Install dependencies (CPU PyTorch)
-        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-dev.txt
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt pytest ruff
       # Undefined names, unused imports and syntax errors fail the build; style is advisory.
       - name: Lint (errors only)
         run: ruff check . --select F,E9
+      # Without the trained checkpoint the model test is skipped; the HTTP contract is always tested.
       - name: Tests
         run: pytest -q
-      - name: Migrations build the schema the models expect
-        env:
-          DATABASE_URL: postgresql://mipaas:mipaas_dev_pass@127.0.0.1:5432/mipaas_migrations
-        run: |
-          PGPASSWORD=mipaas_dev_pass psql -h 127.0.0.1 -U mipaas -d mipaas_test -c "CREATE DATABASE mipaas_migrations"
-          alembic upgrade head
-          alembic check
 
   agents:
     name: Agent test cases
@@ -61,11 +95,47 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      # The care agents and their safety check need no model weights or imaging libraries.
-      - run: pip install requests pytest ruff
+          python-version: '3.12'
+      # The care agents, their safety check, the chat service's attachment and record-event handling, and
+      # the check that the XAI agent scores with the model service's code. No weights or imaging libraries.
+      - run: pip install -r requirements-mcp.txt numpy pytest ruff
       - run: ruff check CareAgents tests --select F,E9
       - run: pytest -q tests
+
+  deploy:
+    name: Deployment configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production compose file resolves
+        run: |
+          cat > ci.env <<'EOF'
+          MIPAAS_DOMAIN=ci.example.org
+          SECRET_KEY=ci-placeholder-ci-placeholder-ci-placeholder
+          MFA_ENCRYPTION_KEY=ci-placeholder
+          POSTGRES_PASSWORD=ci-placeholder
+          INFERENCE_SERVICE_KEY=ci-placeholder-ci-placeholder-ci-placeholder
+          MAIL_FROM=MIPAAS <no-reply@example.org>
+          SMTP_HOST=smtp.example.org
+          EOF
+          docker compose -f infra/deploy/docker-compose.yml --env-file ci.env --profile agents config -q
+          docker compose -f infra/database/docker-compose.db.yml config -q
+      # nginx -t needs the certificate files and resolvable upstream names; the image's entrypoint
+      # renders the template with MIPAAS_DOMAIN first, exactly as in production.
+      - name: nginx configuration test
+        run: |
+          live=letsencrypt/live/ci.example.org
+          mkdir -p "$live"
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=ci.example.org' \
+            -keyout "$live/privkey.pem" -out "$live/fullchain.pem"
+          image=$(grep -E '^\s+image: nginx:' infra/deploy/docker-compose.yml | awk '{print $2}')
+          docker run --rm -e MIPAAS_DOMAIN=ci.example.org \
+            --add-host api:127.0.0.1 --add-host web:127.0.0.1 \
+            -v "$PWD/infra/deploy/nginx/templates:/etc/nginx/templates:ro" \
+            -v "$PWD/letsencrypt:/etc/letsencrypt:ro" \
+            "$image" nginx -t
+      - name: API image builds
+        run: docker build -f apps/server/Dockerfile -t mipaas-server:ci .
 
   web:
     name: Web app

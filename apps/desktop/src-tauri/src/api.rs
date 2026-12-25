@@ -1,4 +1,4 @@
-//! HTTP client for the MIPAAS Flask API. Only this module talks to the network;
+//! HTTP client for the MIPAAS API (apps/server). Only this module talks to the network;
 //! the webview reaches it exclusively through the Tauri commands in `commands.rs`.
 
 use std::time::Duration;

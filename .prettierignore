@@ -1,0 +1,13 @@
+# Generated, vendored or owned by other toolchains.
+node_modules/
+**/node_modules/
+**/dist/
+**/coverage/
+package-lock.json
+**/package-lock.json
+apps/frontend/
+apps/desktop/
+apps/agents/
+apps/inference/
+data/
+ml/

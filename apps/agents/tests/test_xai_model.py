@@ -1,4 +1,4 @@
-"""The XAI agent's chest X-ray model: same code as the backend, and (when the weights are present) a real run."""
+"""The XAI agent's chest X-ray model: same code as the model service, and (when the weights are present) a real run."""
 
 import importlib.util
 from pathlib import Path
@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 AGENTS = Path(__file__).resolve().parents[1]
-BACKEND_COPY = AGENTS.parent / "backend" / "app" / "services" / "cxr_ensemble.py"
+SERVICE_COPY = AGENTS.parent / "inference" / "mipaas_inference" / "cxr_ensemble.py"
 CHECKPOINT = AGENTS.parents[1] / "ml" / "chexpert_ensemble.pth"
 
 
@@ -24,12 +24,12 @@ def _need(*modules: str) -> None:
         pytest.skip(f"not installed: {', '.join(missing)}")
 
 
-@pytest.mark.skipif(not BACKEND_COPY.exists(), reason="backend not in this checkout")
-def test_ensemble_module_matches_the_backend():
-    """XAI/ensemble.py must be byte-identical to the backend's, so both score the same way."""
+@pytest.mark.skipif(not SERVICE_COPY.exists(), reason="model service not in this checkout")
+def test_ensemble_module_matches_the_model_service():
+    """XAI/ensemble.py must be byte-identical to the model service's, so both score the same way."""
     agent = (AGENTS / "XAI" / "ensemble.py").read_bytes().replace(b"\r\n", b"\n")
-    backend = BACKEND_COPY.read_bytes().replace(b"\r\n", b"\n")
-    assert agent == backend, "copy apps/backend/app/services/cxr_ensemble.py to apps/agents/XAI/ensemble.py"
+    service = SERVICE_COPY.read_bytes().replace(b"\r\n", b"\n")
+    assert agent == service, "copy apps/inference/mipaas_inference/cxr_ensemble.py to apps/agents/XAI/ensemble.py"
 
 
 def test_overlay_file_names_have_no_spaces():

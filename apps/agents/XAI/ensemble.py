@@ -18,7 +18,7 @@ in the file can run code. Its format is checked before anything is built.
 The same file is used by apps/agents/XAI (an identical copy; a test there checks they match).
 
 Input normalisation is not stored in the checkpoint; ``MEMBER_NORMALISATION`` records what each
-network was found to expect (see ``docs/CHEST_XRAY_MODEL.md`` for how it was determined).
+network was found to expect (see ``docs/ai/chest-xray-model.md`` for how it was determined).
 """
 
 from __future__ import annotations

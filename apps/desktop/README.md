@@ -3,21 +3,22 @@
 A Tauri 2 + Rust desktop app for **verified doctors**: upload an imaging study, review the AI result
 (findings, severity, attention map), write an impression, sign, and export an HTML report.
 
-The panel is model-agnostic. Each model is a *study analyser* registered on the backend
-(`apps/backend/app/services/study_analysis.py`); the panel lists them from `GET /doctor/analyzers`
-and the server picks the right one for each upload.
+The panel is model-agnostic. Each model is a *study analyser* registered in the API
+(`apps/server/src/modules/imaging/analyzers.ts`) and served by the model service (`apps/inference`); the
+panel lists them from `GET /doctor/analyzers` and the server picks the right one for each upload.
 
 It is also the doctor's side of **care connections**: patients who share their MIPAAS record, secure
 messages, consultation requests and notifications (see "Patients, messages and consultations" below).
 
-It talks to the MIPAAS Flask API (`apps/backend`) through the `/api/v1/doctor/*`, `/api/v1/care/*` and
+It talks to the MIPAAS API (`apps/server`) through the `/api/v1/doctor/*`, `/api/v1/care/*` and
 `/api/v1/notifications*` routes. Nothing is stored locally except the server address.
 
 ## Run
 
 ```powershell
-# 1. backend (from apps/backend)
-python wsgi.py                          # http://127.0.0.1:8080 by default
+# 1. API (from the repository root; see apps/server/.env.example)
+npm install
+npm run dev -w @mipaas/server           # http://127.0.0.1:8080 by default (PORT)
 
 # 2. desktop app (from apps/desktop)
 npm install
@@ -60,13 +61,16 @@ Rust commands for all of this are in `src-tauri/src/care.rs`.
 
 ## Adding a model
 
-1. Subclass `StudyAnalyzer` in `app/services/study_analysis.py` (`id`, `modality`, `display_name`,
-   `is_available`, `accepts`, `analyze` → `AnalysisResult`), then `register(...)` it in `_register_builtin`.
-2. Severity must be one of `NORMAL`, `MODERATE`, `HIGH`, `CRITICAL` (or none).
-3. Nothing else changes: the API, the desktop app and the report export pick it up.
+1. Serve it from the model service (`apps/inference/mipaas_inference/server.py`): list it in `ANALYZERS` and
+   `GET /v1/analyzers` (with whether its weights are installed), and answer `POST /v1/analyzers/<id>/analyze`
+   with a reading in the same shape as the chest X-ray one (`_reading`).
+2. Describe it in the API (`apps/server/src/modules/imaging/analyzers.ts`): its `id`, `modality`, display name,
+   accepted file types and a `rejects` check of the file itself; add it to `ANALYZERS`.
+3. Severity must be one of `NORMAL`, `MODERATE`, `HIGH`, `CRITICAL` (or none).
+4. Nothing else changes: the API, the desktop app and the report export pick it up.
 
 The built-in chest X-ray analyser is the CheXpert ensemble in `ml/chexpert_ensemble.pth` (override with
-`MIPAAS_CXR_CHECKPOINT`); see `docs/CHEST_XRAY_MODEL.md`. Until that file exists, chest X-ray uploads stay `pending`.
+`MIPAAS_CXR_CHECKPOINT`); see `docs/ai/chest-xray-model.md`. Until that file exists, chest X-ray uploads stay `pending`.
 
 ## Who can sign in
 
@@ -74,8 +78,8 @@ Only accounts with role `doctor`, `radiologist` or `admin`. Doctors register on 
 `doctor_pending` until verified (by an administrator at `/admin` on the website, or from the command line):
 
 ```powershell
-python scripts/manage_users.py pending-doctors
-python scripts/manage_users.py verify-doctor --email dr@clinic.org --by "Your name"
+npm run users -w @mipaas/server -- pending-doctors          # from the repository root
+npm run users -w @mipaas/server -- verify-doctor --email dr@clinic.org --by "Your name"
 ```
 
 ## How it is wired (security)
@@ -103,6 +107,6 @@ $env:MIPAAS_E2E_XRAY="..\..\data\samples\sample_cxr.dcm"   # needs the chest X-r
 cargo test --manifest-path src-tauri/Cargo.toml e2e -- --ignored
 ```
 
-Backend side (from `apps/backend`): `pytest`. `tests/test_accounts_flow.py` covers the desktop sign-in
-(including two-step verification) and the care calls this app makes with a bearer token. It needs the
-PostgreSQL test database but no model weights.
+API side (from the repository root): `npm test -w @mipaas/server`. `test/auth.test.ts` covers the desktop
+sign-in (a bearer token for verified doctors only, two-step verification) and `test/care-doctor.test.ts`
+the doctor and care routes this app calls. It runs on PGlite: no database server or model weights.
