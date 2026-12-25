@@ -3,10 +3,17 @@ import type { NextConfig } from "next";
 // Keep in sync with src/config/api.ts. 127.0.0.1 (not localhost) so Node never resolves to ::1,
 // where another local service (e.g. a Docker container) may own port 8080.
 // For server-side rewrites, use API_ORIGIN (no NEXT_PUBLIC_ prefix). For client-side, use NEXT_PUBLIC_API_ORIGIN.
-const BACKEND_ORIGIN = process.env.API_ORIGIN ?? process.env.NEXT_PUBLIC_API_ORIGIN ?? 'http://127.0.0.1:8080';
+const BACKEND_ORIGIN = (
+  process.env.API_ORIGIN ??
+  process.env.NEXT_PUBLIC_API_ORIGIN ??
+  'http://127.0.0.1:8080'
+).replace(/\/+$/u, '');
 
 // Patient assistant chat service (apps/agents/chat_server.py).
-const CHAT_ORIGIN = process.env.MIPAAS_CHAT_ORIGIN ?? 'http://127.0.0.1:8200';
+const CHAT_ORIGIN = (process.env.MIPAAS_CHAT_ORIGIN ?? 'http://127.0.0.1:8200').replace(/\/+$/u, '');
+
+// AWS Amplify sets AWS_APP_ID during Hosting SSR builds; omit container standalone output there.
+const IS_AMPLIFY = Boolean(process.env.AWS_APP_ID) || process.env.NEXT_OUTPUT_STANDALONE === '0';
 
 // Portals removed in the auth consolidation; old links land on the account page
 // (which sends signed-out visitors to /login). /admin is live again (src/app/admin).
@@ -25,8 +32,8 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
-  // Self-contained server bundle for the container image (infra/deploy).
-  output: 'standalone',
+  // Self-contained server bundle for the container image (infra/deploy); AWS Amplify bundles SSR natively.
+  ...(IS_AMPLIFY ? {} : { output: 'standalone' as const }),
   poweredByHeader: false,
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }];

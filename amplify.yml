@@ -1,0 +1,24 @@
+version: 1
+applications:
+  - appRoot: apps/client
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - nvm install 24
+            - nvm use 24
+            - node -v
+            - npm ci --no-audit --no-fund
+        build:
+          commands:
+            - rm -f .env.production
+            - env | grep -E "^(API_ORIGIN|NEXT_PUBLIC_API_ORIGIN|MIPAAS_CHAT_ORIGIN)=" > .env.production || true
+            - npm run build
+      artifacts:
+        baseDirectory: .next
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - node_modules/**/*
+          - .next/cache/**/*
