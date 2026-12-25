@@ -19,6 +19,15 @@ Under AWS's credit-based **Free Account Plan**, new accounts receive **$100 in i
 > - **Recommended:** **`t3.large`** (2 vCPU, **8 GB RAM**, 30 GB `gp3` EBS — covered within the Free Plan's 30 GB EBS limit and ~$60/month against your $200 credits).
 > - **Minimum with swap:** **`t3.medium`** (2 vCPU, **4 GB RAM** + 4 GB swap configured by `aws-ec2-bootstrap.sh`, ~$30/month against credits).
 
+### Why Single-Host EC2 Instead of AWS Amplify Hosting?
+
+While AWS Amplify Hosting (`WEB_COMPUTE`) supports Next.js (`15.5.15+` / `16.2+` recommended) and also qualifies for AWS Free Account Plan credits, it only hosts the `apps/client` web tier — not Fastify + BullMQ (`apps/server`), PostgreSQL 16, Redis 7, PyTorch (`apps/inference`), Python/MCP (`apps/agents` + `chat_server.py`), or `apps/desktop`. Running `apps/client` on Amplify in front of an EC2 backend also collides with MIPAAS's same-origin session architecture (`__Host-mipaas_session` with `SameSite=Lax` and `csrfGuard` over `/api/v1/*` and `/api/chat/*`):
+
+- **6 MB SSR payload cap vs. 25 MiB uploads:** Amplify SSR compute caps request bodies at **6 MB**, whereas `apps/server/src/config/env.ts` configures `PATIENT_MAX_UPLOAD_BYTES` at **25 MiB** (`25 * 1024 * 1024`) for X-ray and document uploads.
+- **30 s / 60 s timeout vs. 600 s proxy timeout:** Amplify enforces a **30 s** reverse-proxy timeout and **60 s** SSR compute limit (`10 s` middleware), whereas `apps/client/next.config.ts` sets `experimental.proxyTimeout: 600_000` (10 min) for X-ray and assistant chat turns.
+
+Keeping `web` behind nginx on EC2 preserves full 25 MiB uploads, 300–600 s proxy timeouts, and single-origin cookies with no extra configuration.
+
 ---
 
 ## 2. Launch the EC2 Instance
