@@ -7,7 +7,7 @@ Browser code calls `/api/v1/...` on its own origin; `next.config.ts` rewrites it
 session cookie stays first-party. Layout and conventions:
 [docs/architecture/project-structure.md](../../docs/architecture/project-structure.md) ("Web app").
 
-## Run (from apps/frontend)
+## Run (from apps/client)
 
 ```bash
 npm install
@@ -18,11 +18,11 @@ npm start
 
 ## Settings
 
-| Variable                 | Default                  | Meaning                                               |
-| ------------------------ | ------------------------ | ----------------------------------------------------- |
-| `NEXT_PUBLIC_API_ORIGIN` | `http://127.0.0.1:8080`  | the server, as the web app reaches it                 |
-| `API_ORIGIN`             | `NEXT_PUBLIC_API_ORIGIN` | the server for server-side rewrites, when different   |
-| `MIPAAS_CHAT_ORIGIN`     | `http://127.0.0.1:8200`  | the patient chat service (`apps/agents`)              |
+| Variable                 | Default                  | Meaning                                             |
+| ------------------------ | ------------------------ | --------------------------------------------------- |
+| `NEXT_PUBLIC_API_ORIGIN` | `http://127.0.0.1:8080`  | the server, as the web app reaches it               |
+| `API_ORIGIN`             | `NEXT_PUBLIC_API_ORIGIN` | the server for server-side rewrites, when different |
+| `MIPAAS_CHAT_ORIGIN`     | `http://127.0.0.1:8200`  | the patient chat service (`apps/agents`)            |
 
 In the Docker image these are build arguments: they are compiled into the rewrites.
 

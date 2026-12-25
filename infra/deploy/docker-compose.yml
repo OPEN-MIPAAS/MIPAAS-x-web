@@ -13,15 +13,14 @@
 #   inference  the imaging models (PyTorch); internal network only
 #   agents     AI agents service (optional: --profile agents; set AGENTS_URL=http://agents:8100 and
 #              AGENTS_SERVICE_KEY, or the product runs with the agents switched off)
+#   chat       patient chat service (optional: --profile agents; needs CHAT_PROVIDER + API key)
 #   postgres   PostgreSQL 16 (a major-version change needs pg_upgrade or a dump and restore)
 #   redis      job queues, shared rate limits, record events
 #
 # Networks: `internal` has no route out (database, Redis, models); `public` is for services that must
 # reach the internet (e-mail, SMS, LLM providers) or be reached by nginx.
 #
-# Not included: the patient chat service (apps/agents/chat_server.py), off-site backups, monitoring.
-# If you add the chat service, give it the same REDIS_URL so it hears about X-rays added on the X-rays
-# page (docs/ai/agents.md, "Record updates").
+# Not included: off-site backups, external monitoring.
 
 x-api-env: &api-env
   APP_ENV: production
@@ -86,9 +85,10 @@ services:
 
   web:
     build:
-      context: ../../apps/frontend
+      context: ../../apps/client
       args:
         NEXT_PUBLIC_API_ORIGIN: http://api:8080
+        MIPAAS_CHAT_ORIGIN: ${MIPAAS_CHAT_ORIGIN:-http://chat:8200}
     restart: unless-stopped
     depends_on:
       - api
@@ -165,6 +165,7 @@ services:
     restart: unless-stopped
     environment:
       AGENTS_SERVICE_KEY: ${AGENTS_SERVICE_KEY:-}
+      AGENTS_WORKERS: ${AGENTS_WORKERS:-1}
       MIPAAS_BACKEND_URL: http://api:8080
       # Which model the agents may use for wording (only with patient consent): groq | xai | off.
       AGENT_LLM_PROVIDER: ${AGENT_LLM_PROVIDER:-off}
@@ -176,6 +177,28 @@ services:
       - ${MIPAAS_ML_HOST_DIR:-../../ml}:/ml:ro
     # Reached by the API; reaches the language-model providers. It needs no database or Redis.
     networks: [public]
+
+  chat:
+    profiles: ['agents']
+    build:
+      context: ../..
+      dockerfile: apps/agents/Dockerfile.chat
+    restart: unless-stopped
+    environment:
+      MIPAAS_BACKEND_URL: http://api:8080
+      MIPAAS_AGENTS_URL: http://agents:8100
+      AGENTS_SERVICE_KEY: ${AGENTS_SERVICE_KEY:-}
+      REDIS_URL: redis://redis:6379/0
+      CHAT_PROVIDER: ${CHAT_PROVIDER:-groq}
+      CHAT_MODEL: ${CHAT_MODEL:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [public, internal]
 
   postgres:
     image: postgres:16-alpine

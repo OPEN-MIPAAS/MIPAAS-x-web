@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+# MIPAAS patient chat service (apps/agents/chat_server.py + @mipaas/mcp agents toolset).
+# Build context: repository root (needs root package-lock.json and apps/mcp).
+#   docker build -f apps/agents/Dockerfile.chat -t mipaas-chat .
+FROM node:24-bookworm-slim AS mcp-build
+WORKDIR /srv
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY apps/mcp/package.json apps/mcp/
+COPY apps/server/package.json apps/server/
+RUN npm ci --workspace @mipaas/mcp --include-workspace-root --no-audit --no-fund
+COPY apps/mcp apps/mcp
+RUN npm run build --workspace @mipaas/mcp && npm prune --omit=dev
+
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    CHAT_PORT=8200 \
+    MIPAAS_NODE=/usr/local/bin/node
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 mipaas
+
+# Copy Node binary so chat_server.py can spawn apps/mcp/dist/main.js over stdio.
+COPY --from=mcp-build /usr/local/bin/node /usr/local/bin/node
+
+WORKDIR /srv/mipaas
+COPY apps/agents/requirements-mcp.txt apps/agents/
+RUN pip install --no-cache-dir -r apps/agents/requirements-mcp.txt
+
+COPY --from=mcp-build --chown=mipaas:mipaas /srv/node_modules ./node_modules
+COPY --from=mcp-build --chown=mipaas:mipaas /srv/package.json ./package.json
+COPY --from=mcp-build --chown=mipaas:mipaas /srv/apps/mcp/package.json ./apps/mcp/package.json
+COPY --from=mcp-build --chown=mipaas:mipaas /srv/apps/mcp/dist ./apps/mcp/dist
+COPY --chown=mipaas:mipaas apps/agents/chat_server.py apps/agents/chat_llm.py apps/agents/record_events.py ./apps/agents/
+
+USER mipaas
+WORKDIR /srv/mipaas/apps/agents
+EXPOSE 8200
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${CHAT_PORT}/health" || exit 1
+CMD ["sh", "-c", "exec uvicorn chat_server:app --host 0.0.0.0 --port ${CHAT_PORT}"]
