@@ -22,19 +22,18 @@ Total footprint is **~4.0 – 4.6 GB RAM** (with a 4 GB swapfile added as safety
 
 1. Sign in to the [Oracle Cloud Console](https://cloud.oracle.com/) (a card is required during registration for identity verification; staying within the **2 OCPU / 12 GB RAM / 200 GB** Always Free quota incurs **$0**).
 2. Open **Compute → Instances → Create instance**:
-   - **Image:** **Canonical Ubuntu 24.04** (aarch64 / ARM64).
-   - **Shape:** **Ampere → `VM.Standard.A1.Flex`** with **2 OCPUs** and **12 GB RAM** (look for the **Always Free-eligible** badge).
+   - **Image:** **Oracle Linux 8 / 9** (`aarch64` / ARM64, OCI default) — or Canonical Ubuntu 24.04 (`aarch64`).
+   - **Shape:** **Ampere → `VM.Standard.A1.Flex`** with **2 OCPUs** and **12 GB RAM** (look for the **Always Free-eligible** badge). _(If AD-1 reports "Out of host capacity" for `2 OCPU / 12 GB`, changing from Ubuntu to Oracle Linux alone will not free capacity: try another Availability Domain, leave Fault Domain unselected, start with `1 OCPU / 6 GB RAM`, or upgrade OCI to Pay As You Go while staying inside your Home Region's 2 OCPU / 12 GB Always Free quota at $0/month.)_
    - **Networking:** Ensure **Assign a public IPv4 address** is selected.
    - **Add SSH keys:** Download/save the generated private key (`ssh-key-*.key`), or paste your existing public key.
    - **Boot volume:** Default (~47–50 GB is well inside the 200 GB Always Free storage pool).
-     _(If OCI shows "Out of host capacity" for `VM.Standard.A1.Flex`, select a different Availability Domain or retry later.)_
 3. Copy the instance's **Public IPv4 address**.
 
 ---
 
 ## 3. Open the OCI Cloud Firewall (Ports 80 & 443)
 
-By default, OCI blocks incoming HTTP/HTTPS traffic even before it reaches Ubuntu:
+By default, OCI blocks incoming HTTP/HTTPS traffic even before it reaches the OS:
 
 1. On your instance page, under **Primary VNIC**, click the **Subnet** link.
 2. Click the attached **Security List** (e.g. `Default Security List for ...`).
@@ -53,12 +52,14 @@ Let's Encrypt TLS (`init-letsencrypt.sh`) requires a domain name pointing to you
 
 ---
 
-## 5. Bootstrap Ubuntu, Firewall, & Secrets
+## 5. Bootstrap Oracle Linux (or Ubuntu), Firewall, & Secrets
 
-Unlike standard cloud VMs, Oracle's Ubuntu image also ships with OS-level `iptables` `REJECT` rules blocking ports 80 and 443. The repository's [oracle-vm-bootstrap.sh](../../infra/deploy/oracle-vm-bootstrap.sh) script installs ARM64 Docker CE, configures 4 GB swap, opens & persists `iptables` ports `80`/`443`, creates `ml/`, and generates [infra/deploy/.env](../../infra/deploy/.env.example):
+OCI images block ports 80 and 443 inside the OS firewall (`firewalld` on Oracle Linux, `iptables` on Ubuntu), and Oracle Linux uses an XFS root filesystem + SELinux (`enforcing`). The repository's [oracle-vm-bootstrap.sh](../../infra/deploy/oracle-vm-bootstrap.sh) script handles both **Oracle Linux 8/9** (`dnf`, Docker RHEL repo, XFS `dd` swap + `swap_t`, `firewall-cmd` 80/443, `container_file_t` bind-mount labels) and **Ubuntu 24.04** automatically:
 
 ```bash
-ssh -i path/to/ssh-key.key ubuntu@<OCI-PUBLIC-IP>
+# Oracle Linux uses user "opc"; Ubuntu uses user "ubuntu"
+ssh -i path/to/ssh-key.key opc@<OCI-PUBLIC-IP>
+sudo dnf install -y git   # (skip if git is already installed)
 git clone https://github.com/OPEN-MIPAAS/MIPAAS-x-web.git
 cd MIPAAS-x-web
 chmod +x infra/deploy/oracle-vm-bootstrap.sh infra/deploy/bootstrap-vm.sh
@@ -71,10 +72,16 @@ _(Note: verify your git remote branch is synced with the latest bootstrap script
 
 ## 6. Upload Model Weights & Configure `.env`
 
-From your local Windows machine (`E:\PROJECTS\MIPAAS`), copy the trained CheXpert checkpoint:
+From your local Windows machine (`E:\PROJECTS\MIPAAS`), copy the trained CheXpert checkpoint (adjust `opc` to `ubuntu` if using Ubuntu):
 
 ```powershell
-scp -i path\to\ssh-key.key ml\chexpert_ensemble.pth ubuntu@<OCI-PUBLIC-IP>:~/MIPAAS-x-web/ml/chexpert_ensemble.pth
+scp -i path\to\ssh-key.key ml\chexpert_ensemble.pth opc@<OCI-PUBLIC-IP>:~/MIPAAS-x-web/ml/chexpert_ensemble.pth
+```
+
+On an **Oracle Linux** VM with SELinux enforcing, refresh the SELinux file label on `ml/` after copying the checkpoint:
+
+```bash
+sudo restorecon -R ~/MIPAAS-x-web/ml
 ```
 
 On the Oracle VM, edit `infra/deploy/.env` (`nano infra/deploy/.env`) and fill in:
