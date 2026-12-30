@@ -1,51 +1,56 @@
 /**
- * Chest X-ray screening: model labels, thresholds and agents, mirrored from the model service
- * (apps/inference/mipaas_inference/chest_xray.py) and the agents (apps/agents). The sample studies are illustrative,
- * not real patients or real model output.
+ * Chest X-ray screening: the CheXpert ensemble's targets and the agents around it, mirrored from
+ * the model service (apps/inference/mipaas_inference/chest_xray.py) and docs/ai/chest-xray-model.md.
+ *
+ * The ensemble assesses six findings plus support devices (7 targets). It does not assess
+ * pneumothorax, nodules, masses or fractures. Per-target decision thresholds live in the model
+ * checkpoint (fitted with Youden's J) and are not recorded in source, so the cut-offs below are
+ * illustrative values for the sample walk-through only — never present them as the model's
+ * thresholds. The sample studies are illustrative, not real patients or real model output.
  */
 
 export type Pathology =
-  | 'Atelectasis'
   | 'Cardiomegaly'
-  | 'Consolidation'
+  | 'Lung Opacity'
   | 'Edema'
-  | 'Effusion'
-  | 'Emphysema'
-  | 'Fibrosis'
-  | 'Hernia'
-  | 'Infiltration'
-  | 'Mass'
-  | 'Nodule'
-  | 'Pleural_Thickening'
-  | 'Pneumonia'
-  | 'Pneumothorax';
+  | 'Consolidation'
+  | 'Atelectasis'
+  | 'Pleural Effusion'
+  | 'Support Devices';
 
-/** Per-class decision thresholds (DEFAULT_THRESHOLDS in models/chest_xray.py). */
-export const THRESHOLDS: Record<Pathology, number> = {
-  Atelectasis: 0.28,
-  Cardiomegaly: 0.25,
-  Consolidation: 0.26,
-  Edema: 0.22,
-  Effusion: 0.3,
-  Emphysema: 0.16,
-  Fibrosis: 0.18,
-  Hernia: 0.12,
-  Infiltration: 0.32,
-  Mass: 0.18,
-  Nodule: 0.15,
-  Pleural_Thickening: 0.24,
-  Pneumonia: 0.22,
-  Pneumothorax: 0.2,
+/** What each target means (DESCRIPTIONS in chest_xray.py). Support Devices is reported, not a finding. */
+export const DESCRIPTIONS: Record<Pathology, string> = {
+  Cardiomegaly: 'Enlargement of the cardiac silhouette.',
+  'Lung Opacity': 'An area of increased density in the lung; many causes (infection, fluid, collapse, mass).',
+  Edema: 'Fluid in the lung interstitium or air spaces, often cardiogenic.',
+  Consolidation: 'Air spaces filled with fluid, pus, blood or cells; infection is a common cause.',
+  Atelectasis: 'Partial collapse or incomplete expansion of lung tissue.',
+  'Pleural Effusion': 'Fluid in the pleural space between the lung and the chest wall.',
+  'Support Devices': 'Lines, tubes, pacemaker leads or other devices visible on the film.',
 };
 
-export const PATHOLOGIES = Object.keys(THRESHOLDS) as Pathology[];
+/**
+ * Illustrative cut-offs for the sample studies only. The real per-target thresholds are stored
+ * in the checkpoint and are not in source; do not quote these numbers as model thresholds.
+ */
+export const SAMPLE_THRESHOLDS: Record<Pathology, number> = {
+  Cardiomegaly: 0.3,
+  'Lung Opacity': 0.3,
+  Edema: 0.3,
+  Consolidation: 0.3,
+  Atelectasis: 0.3,
+  'Pleural Effusion': 0.3,
+  'Support Devices': 0.3,
+};
 
-/** Pathologies the Triage & Escalation agent pages STAT (CRITICAL_PATHOLOGY_SET). */
-export const CRITICAL: ReadonlySet<Pathology> = new Set(['Pneumothorax']);
+export const PATHOLOGIES = Object.keys(SAMPLE_THRESHOLDS) as Pathology[];
 
-export const label = (p: Pathology) => p.replace('_', ' ');
+/** Acute findings (ACUTE in chest_xray.py): flagged at moderate certainty or more, severity is HIGH. */
+export const ACUTE: ReadonlySet<Pathology> = new Set(['Edema', 'Consolidation', 'Pleural Effusion', 'Lung Opacity']);
 
-/** A focus-map hot spot, in the 0–100 coordinate space of the film. */
+export const label = (p: Pathology) => p;
+
+/** A Grad-CAM attention hot spot, in the 0–100 coordinate space of the film. */
 export interface FocusRegion {
   pathology: Pathology;
   cx: number;
@@ -54,7 +59,8 @@ export interface FocusRegion {
   ry: number;
 }
 
-export type Priority = 'ROUTINE' | 'URGENT' | 'STAT';
+/** Severity grades the reading uses. CRITICAL is never used: the model cannot see emergency findings. */
+export type Priority = 'HIGH' | 'MODERATE' | 'NORMAL';
 
 export interface SampleStudy {
   id: string;
@@ -65,10 +71,7 @@ export interface SampleStudy {
   view: 'PA' | 'AP';
   scores: Record<Pathology, number>;
   regions: FocusRegion[];
-  /** Pneumothorax line drawn on the film. */
-  pneumothorax?: boolean;
   effusion?: boolean;
-  nodule?: boolean;
   priority: Priority;
   prior?: string;
   report: Array<{ text: string; finding?: Pathology }>;
@@ -76,87 +79,82 @@ export interface SampleStudy {
 }
 
 const base: Record<Pathology, number> = {
-  Atelectasis: 0.09,
   Cardiomegaly: 0.11,
-  Consolidation: 0.06,
+  'Lung Opacity': 0.12,
   Edema: 0.04,
-  Effusion: 0.08,
-  Emphysema: 0.05,
-  Fibrosis: 0.04,
-  Hernia: 0.01,
-  Infiltration: 0.12,
-  Mass: 0.03,
-  Nodule: 0.05,
-  Pleural_Thickening: 0.06,
-  Pneumonia: 0.05,
-  Pneumothorax: 0.03,
+  Consolidation: 0.06,
+  Atelectasis: 0.09,
+  'Pleural Effusion': 0.08,
+  'Support Devices': 0.02,
 };
+
+const SCOPE = 'The model assesses six findings and support devices; it does not assess pneumothorax, nodules, masses or fractures.';
 
 export const STUDIES: SampleStudy[] = [
   {
-    id: 'critical',
-    title: 'Right pneumothorax',
-    summary: 'Critical finding, paged STAT',
+    id: 'acute',
+    title: 'Consolidation with effusion',
+    summary: 'Acute findings flagged, prompt review',
     accession: 'CR-2041',
-    age: '34 M',
+    age: '58 F',
     view: 'PA',
-    scores: { ...base, Pneumothorax: 0.71, Effusion: 0.34, Atelectasis: 0.22, Pleural_Thickening: 0.14 },
+    scores: { ...base, Consolidation: 0.74, 'Lung Opacity': 0.68, 'Pleural Effusion': 0.52, Atelectasis: 0.22 },
     regions: [
-      { pathology: 'Pneumothorax', cx: 31, cy: 28, rx: 11, ry: 14 },
-      { pathology: 'Effusion', cx: 30, cy: 70, rx: 10, ry: 6 },
+      { pathology: 'Consolidation', cx: 34, cy: 58, rx: 11, ry: 12 },
+      { pathology: 'Pleural Effusion', cx: 30, cy: 74, rx: 10, ry: 6 },
     ],
-    pneumothorax: true,
     effusion: true,
-    priority: 'STAT',
+    priority: 'HIGH',
     report: [
       { text: 'PA chest radiograph.' },
-      { text: 'Visceral pleural line at the right apex with absent peripheral lung markings, in keeping with a right pneumothorax.', finding: 'Pneumothorax' },
-      { text: 'Small right pleural effusion blunting the costophrenic angle.', finding: 'Effusion' },
-      { text: 'Heart size within normal limits. No mediastinal shift.' },
-      { text: 'Impression: right pneumothorax. Urgent clinical correlation advised.' },
+      { text: 'Dense consolidation in the right lower zone, with a small right pleural effusion blunting the costophrenic angle.', finding: 'Consolidation' },
+      { text: 'Heart size within normal limits.', finding: 'Cardiomegaly' },
+      { text: `Impression: consolidation with pleural effusion flagged for prompt clinician review. ${SCOPE}` },
     ],
+    followUp: 'Correlate with symptoms and examination; ultrasound can confirm and quantify an effusion if needed.',
   },
   {
     id: 'followup',
-    title: 'Solitary nodule',
-    summary: 'Urgent, follow-up scheduled',
+    title: 'Cardiomegaly, device in place',
+    summary: 'Moderate, compared with prior',
     accession: 'CR-2047',
-    age: '61 F',
+    age: '71 M',
     view: 'PA',
-    scores: { ...base, Nodule: 0.46, Mass: 0.12, Infiltration: 0.17, Fibrosis: 0.09 },
-    regions: [{ pathology: 'Nodule', cx: 66, cy: 44, rx: 5, ry: 5 }],
-    nodule: true,
-    priority: 'URGENT',
-    prior: 'CR-1733 · 14 months earlier: nodule not visible.',
+    scores: { ...base, Cardiomegaly: 0.58, 'Support Devices': 0.81, Edema: 0.18 },
+    regions: [
+      { pathology: 'Cardiomegaly', cx: 50, cy: 62, rx: 14, ry: 11 },
+      { pathology: 'Support Devices', cx: 42, cy: 40, rx: 6, ry: 9 },
+    ],
+    priority: 'MODERATE',
+    prior: 'CR-1733 · 14 months earlier: cardiac silhouette smaller, no device visible.',
     report: [
       { text: 'PA chest radiograph, compared with CR-1733.' },
-      { text: 'New well-defined nodular opacity in the left mid zone, approximately 9 mm.', finding: 'Nodule' },
-      { text: 'Lungs otherwise clear. Heart size normal. No pleural effusion.' },
-      { text: 'Impression: new left mid-zone nodule. CT chest recommended.' },
+      { text: 'Enlarged cardiac silhouette, increased since the prior film.', finding: 'Cardiomegaly' },
+      { text: 'Support device visible; position to be confirmed on the image.', finding: 'Support Devices' },
+      { text: `Impression: cardiomegaly flagged for clinician review. ${SCOPE}` },
     ],
-    followUp: 'CT chest within 3 months (Fleischner, solid nodule 8 mm or larger).',
+    followUp: 'Assess heart size on the image (projection affects it); echocardiography if enlargement is confirmed and not already known.',
   },
   {
     id: 'normal',
-    title: 'No acute findings',
-    summary: 'Routine, report ready',
+    title: 'No assessed finding flagged',
+    summary: 'Normal severity, report ready',
     accession: 'CR-2052',
     age: '28 F',
     view: 'PA',
     scores: { ...base },
     regions: [],
-    priority: 'ROUTINE',
+    priority: 'NORMAL',
     report: [
       { text: 'PA chest radiograph.' },
-      { text: 'Lungs clear. No focal consolidation, effusion or pneumothorax.' },
-      { text: 'Heart size and mediastinal contour within normal limits.' },
-      { text: 'Impression: no acute cardiopulmonary abnormality.' },
+      { text: 'None of the six assessed findings reached its threshold, and no support device was flagged.' },
+      { text: `Impression: no assessed finding flagged. ${SCOPE}` },
     ],
   },
 ];
 
 export const positives = (s: SampleStudy) =>
-  PATHOLOGIES.filter((p) => s.scores[p] >= THRESHOLDS[p]).sort((a, b) => s.scores[b] - s.scores[a]);
+  PATHOLOGIES.filter((p) => s.scores[p] >= SAMPLE_THRESHOLDS[p]).sort((a, b) => s.scores[b] - s.scores[a]);
 
 export type Autonomy = 'L0' | 'L1' | 'L2';
 
@@ -174,8 +172,6 @@ export interface PipelineStep {
   /** What the step reports for a given study. */
   output: (s: SampleStudy) => string[];
 }
-
-const SLA: Record<Priority, string> = { STAT: '15 min', URGENT: '60 min', ROUTINE: '24 h' };
 
 /** The order a chest X-ray study moves through the platform. */
 export const PIPELINE: PipelineStep[] = [
@@ -202,18 +198,23 @@ export const PIPELINE: PipelineStep[] = [
     name: 'Routing',
     kind: 'agent',
     autonomy: 'L2',
-    output: () => ['Chest X-ray → DenseNet-121 (14 labels)', 'Fallback ready: ResNet-18 on the same labels'],
+    output: () => [
+      'Chest X-ray → CheXpert ensemble (7 targets: 6 findings + support devices)',
+      'No substitute model: if the checkpoint is missing, the study waits as pending',
+    ],
   },
   {
     key: 'model',
-    name: 'DenseNet-121 inference',
+    name: 'CheXpert ensemble inference',
     kind: 'model',
     output: (s) => {
       const pos = positives(s);
       return [
-        '14 sigmoid scores vs per-class thresholds',
-        pos.length ? `Above threshold: ${pos.map((p) => `${label(p)} ${s.scores[p].toFixed(2)}`).join(', ')}` : 'No label above its threshold',
-        s.regions.length ? `${s.regions.length} focus map${s.regions.length > 1 ? 's' : ''} generated` : 'Focus maps: nothing to localise',
+        'DenseNet-121 + EfficientNetV2-S + RAD-DINO ViT-B/14, image and mirror averaged',
+        pos.length ? `Above threshold: ${pos.map((p) => `${label(p)} ${s.scores[p].toFixed(2)}`).join(', ')}` : 'No target above its threshold',
+        s.regions.length
+          ? 'Grad-CAM attention map for the strongest flagged finding (DenseNet-121 member)'
+          : 'Attention map: nothing flagged to localise',
       ];
     },
   },
@@ -223,10 +224,13 @@ export const PIPELINE: PipelineStep[] = [
     kind: 'agent',
     autonomy: 'L1',
     output: (s) => {
-      const crit = positives(s).filter((p) => CRITICAL.has(p));
+      const acute = positives(s).filter((p) => ACUTE.has(p));
       return [
-        `Priority ${s.priority} · read within ${SLA[s.priority]}`,
-        crit.length ? `Critical: ${crit.map(label).join(', ')} · pager drafted, awaiting radiologist approval` : 'No critical finding · worklist re-ranked',
+        `Severity ${s.priority} · worklist re-ranked for clinician review`,
+        acute.length
+          ? `Acute finding flagged: ${acute.map(label).join(', ')} · prompt review suggested, awaiting clinician approval`
+          : 'No acute finding flagged',
+        'CRITICAL is never assigned: the model does not assess pneumothorax, nodules, masses or fractures',
       ];
     },
   },
@@ -242,14 +246,14 @@ export const PIPELINE: PipelineStep[] = [
     name: 'Report drafting',
     kind: 'agent',
     autonomy: 'L0',
-    output: (s) => [`${s.report.length} sentences drafted, each grounded in a finding or a normal check`, 'Waiting for radiologist review and e-sign'],
+    output: (s) => [`${s.report.length} sentences drafted, each grounded in a flagged finding or the scope note`, 'Waiting for radiologist review and e-sign'],
   },
   {
     key: 'referral',
     name: 'Referral & Follow-up',
     kind: 'agent',
     autonomy: 'L1',
-    output: (s) => [s.followUp ? `Suggested: ${s.followUp}` : 'No follow-up guideline triggered'],
+    output: (s) => [s.followUp ? `Suggested for the reviewing clinician: ${s.followUp}` : 'No follow-up suggestion triggered'],
   },
   {
     key: 'qa',
@@ -263,11 +267,11 @@ export const PIPELINE: PipelineStep[] = [
 export const AGENTS: Array<{ name: string; autonomy: Autonomy; role: string }> = [
   { name: 'Intake & Quality', autonomy: 'L2', role: 'Rejects wrong body part, view or laterality, and under-exposed films, before any model sees them.' },
   { name: 'Consent & Privacy', autonomy: 'L2', role: 'Checks purpose-specific consent and strips PHI, including burned-in text on the radiograph.' },
-  { name: 'Routing', autonomy: 'L2', role: 'Sends the study to DenseNet-121 and falls back to ResNet-18 if the primary endpoint fails.' },
-  { name: 'Triage & Escalation', autonomy: 'L1', role: 'Re-ranks the worklist, runs SLA timers and drafts a STAT page for a pneumothorax. A human approves it.' },
-  { name: 'Longitudinal comparison', autonomy: 'L0', role: 'Finds prior chest films and summarises interval change, such as a new nodule.' },
-  { name: 'Report drafting', autonomy: 'L0', role: 'Drafts the report in the hospital template. Every sentence points to a finding. Nothing is sent unsigned.' },
-  { name: 'Referral & Follow-up', autonomy: 'L1', role: 'Matches findings to guidelines such as Fleischner and tracks the follow-up until it is closed.' },
+  { name: 'Routing', autonomy: 'L2', role: 'Sends the study to the CheXpert ensemble. Nothing is substituted if the model is unavailable; the study waits as pending.' },
+  { name: 'Triage & Escalation', autonomy: 'L1', role: 'Re-ranks the worklist by severity (HIGH, MODERATE, NORMAL — never CRITICAL) and suggests prompt review for acute findings. A human approves it.' },
+  { name: 'Longitudinal comparison', autonomy: 'L0', role: 'Finds prior chest films and summarises interval change in the assessed findings.' },
+  { name: 'Report drafting', autonomy: 'L0', role: 'Drafts the report in the hospital template, including what the model does not assess. Nothing is sent unsigned.' },
+  { name: 'Referral & Follow-up', autonomy: 'L1', role: 'Suggests follow-up for the reviewing clinician to consider, and tracks it until it is closed. It never recommends treatment.' },
   { name: 'Model QA', autonomy: 'L0', role: 'Watches override rates, score drift and per-site scanner differences, and raises alerts.' },
   { name: 'Support', autonomy: 'L0', role: 'Answers PACS, DICOM and API configuration questions for the imaging team.' },
 ];
