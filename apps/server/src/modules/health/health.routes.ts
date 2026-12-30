@@ -57,9 +57,7 @@ export function healthRoutes(ctx: AppContext) {
 
     app.get('/database/status', async (_request, reply) => {
       const connected = (await databaseUp()) !== null;
-      return reply
-        .code(connected ? 200 : 503)
-        .send({ status: connected ? 'healthy' : 'unhealthy', connected });
+      return reply.code(connected ? 200 : 503).send({ status: connected ? 'healthy' : 'unhealthy', connected });
     });
   };
 }

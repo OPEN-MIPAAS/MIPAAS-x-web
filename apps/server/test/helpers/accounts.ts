@@ -26,10 +26,7 @@ export async function signUp(
   if (response.status !== 201) {
     throw new Error(`sign-up failed: ${response.status} ${JSON.stringify(response.body)}`);
   }
-  await t.db
-    .update(users)
-    .set({ emailVerifiedAt: new Date() })
-    .where(eq(users.id, response.body.data.user.id));
+  await t.db.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, response.body.data.user.id));
   return { client, email, id: response.body.data.user.id };
 }
 
@@ -58,10 +55,7 @@ export async function admin(t: TestApp) {
 
 
 /** Patient and verified doctor joined by an active care link with the given scopes. */
-export async function linked(
-  t: TestApp,
-  scopes = ['profile', 'vitals', 'medications', 'documents', 'xrays'],
-) {
+export async function linked(t: TestApp, scopes = ['profile', 'vitals', 'medications', 'documents', 'xrays']) {
   const patient = await signUp(t, 'patient');
   const doctor = await verifiedDoctor(t);
   const invite = await patient.client.post<{ link: { id: string } }>('/patient/care-team/invite', {

@@ -11,12 +11,7 @@ import { errorBody } from '../lib/http.ts';
 import { recordAudit } from '../modules/audit/audit.service.ts';
 import { hasPermission, roleOf, type Permission } from '../modules/rbac/rbac.ts';
 
-const AUDITED_WHEN_ALLOWED = new Set<Permission>([
-  'jobs:delete',
-  'users:manage',
-  'models:manage',
-  'reports:sign',
-]);
+const AUDITED_WHEN_ALLOWED = new Set<Permission>(['jobs:delete', 'users:manage', 'models:manage', 'reports:sign']);
 
 export function requirePermission(ctx: AppContext, permission: Permission): preHandlerAsyncHookHandler {
   return async (request, reply) => {

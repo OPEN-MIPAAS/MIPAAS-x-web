@@ -41,9 +41,7 @@ describe('care links', () => {
       name: 'c.png',
       blob: TINY_PNG,
     });
-    const notShared = await doctor.client.get(
-      `/doctor/patients/${linkId}/xrays/${xray.body.data.xray.id}/image`,
-    );
+    const notShared = await doctor.client.get(`/doctor/patients/${linkId}/xrays/${xray.body.data.xray.id}/image`);
     assert.equal(notShared.status, 403);
     assert.equal(notShared.body.error.type, 'SCOPE_NOT_SHARED');
 
@@ -82,25 +80,19 @@ describe('care links', () => {
       name: 'c.png',
       blob: TINY_PNG,
     });
-    const review = await doctor.client.post(
-      `/doctor/patients/${linkId}/xrays/${xray.body.data.xray.id}/review`,
-      {
-        impression: 'Right lower lobe consolidation; correlate clinically.',
-        urgency: 'soon',
-      },
-    );
+    const review = await doctor.client.post(`/doctor/patients/${linkId}/xrays/${xray.body.data.xray.id}/review`, {
+      impression: 'Right lower lobe consolidation; correlate clinically.',
+      urgency: 'soon',
+    });
     assert.equal(review.status, 201);
     const seen = await patient.client.get<{ xrays: { reviewed: boolean }[] }>('/patient/xrays');
     assert.equal(seen.body.data.xrays[0]?.reviewed, true);
 
-    const consult = await patient.client.post<{ consult: { id: string; status: string } }>(
-      '/patient/consults',
-      {
-        link_id: linkId,
-        reason: 'Follow-up on the X-ray',
-        mode: 'video',
-      },
-    );
+    const consult = await patient.client.post<{ consult: { id: string; status: string } }>('/patient/consults', {
+      link_id: linkId,
+      reason: 'Follow-up on the X-ray',
+      mode: 'video',
+    });
     assert.equal(consult.status, 201);
     const when = new Date(Date.now() + 86_400_000).toISOString();
     const scheduled = await doctor.client.post<{ consult: { status: string; scheduled_at: string } }>(
@@ -185,13 +177,7 @@ describe('clinical tools', () => {
       tools: { key: string; input_schema: { type: string; properties: Record<string, unknown> } }[];
     }>('/doctor/tools');
     const keys = catalog.body.data.tools.map((x) => x.key);
-    assert.deepEqual(keys, [
-      'news2',
-      'egfr_ckd_epi_2021',
-      'cha2ds2_va',
-      'patient_timeline',
-      'prior_comparison',
-    ]);
+    assert.deepEqual(keys, ['news2', 'egfr_ckd_epi_2021', 'cha2ds2_va', 'patient_timeline', 'prior_comparison']);
     assert.equal(catalog.body.data.tools[0]?.input_schema.type, 'object');
     assert.ok('respiration_rate' in catalog.body.data.tools[0].input_schema.properties);
   });
@@ -271,13 +257,7 @@ describe('AI agents', () => {
     assert.equal(call?.key, 'consult_brief');
     assert.equal(call.body.llm_allowed, false);
     const sent = JSON.stringify(call.body.input);
-    for (const secret of [
-      'Secret Person',
-      '+91 99999 99999',
-      'private note text',
-      patient.email,
-      'Asha Rao',
-    ]) {
+    for (const secret of ['Secret Person', '+91 99999 99999', 'private note text', patient.email, 'Asha Rao']) {
       assert.ok(!sent.includes(secret), `${secret} must not leave MIPAAS`);
     }
     assert.ok(sent.includes('Penicillin'), 'clinical background is part of the brief');

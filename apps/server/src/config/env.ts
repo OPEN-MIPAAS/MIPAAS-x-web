@@ -36,8 +36,7 @@ const bool = (fallback: boolean): z.ZodType<boolean> =>
     );
 
 
-const int = (fallback: number, min = 0): z.ZodType<number> =>
-  z.coerce.number().int().min(min).default(fallback);
+const int = (fallback: number, min = 0): z.ZodType<number> => z.coerce.number().int().min(min).default(fallback);
 
 
 const schema = z.object({
@@ -129,10 +128,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const uploads = resolve(env.MIPAAS_DATA_DIR, 'uploads');
   // In development the local agents and inference services are used without configuration.
   const agentsUrl = (env.AGENTS_URL ?? (development ? 'http://127.0.0.1:8100' : '')).replace(/\/+$/u, '');
-  const inferenceUrl = (env.INFERENCE_URL || (development ? 'http://127.0.0.1:8300' : '')).replace(
-    /\/+$/u,
-    '',
-  );
+  const inferenceUrl = (env.INFERENCE_URL || (development ? 'http://127.0.0.1:8300' : '')).replace(/\/+$/u, '');
   return {
     ...env,
     live: env.APP_ENV === 'staging' || env.APP_ENV === 'production',

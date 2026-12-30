@@ -83,11 +83,7 @@ export async function preferences(db: Database, userId: string): Promise<Prefere
 }
 
 
-export async function updatePreferences(
-  session: Session,
-  userId: string,
-  patch: unknown,
-): Promise<Preferences> {
+export async function updatePreferences(session: Session, userId: string, patch: unknown): Promise<Preferences> {
   const current = await preferences(session.db, userId);
   if (patch !== null && typeof patch === 'object' && !Array.isArray(patch)) {
     for (const [kind, value] of Object.entries(patch)) {
@@ -178,12 +174,7 @@ export async function notify(
 
 
 /** Deliver a queued text update (the `phone.notify` job). */
-export async function sendPhoneUpdate(
-  ctx: AppContext,
-  userId: string,
-  kind: string,
-  link: string,
-): Promise<void> {
+export async function sendPhoneUpdate(ctx: AppContext, userId: string, kind: string, link: string): Promise<void> {
   if (!isKind(kind)) {
     return;
   }
@@ -215,9 +206,7 @@ export async function listFor(
   return db
     .select()
     .from(notifications)
-    .where(
-      and(eq(notifications.userId, userId), options.unreadOnly ? isNull(notifications.readAt) : undefined),
-    )
+    .where(and(eq(notifications.userId, userId), options.unreadOnly ? isNull(notifications.readAt) : undefined))
     .orderBy(desc(notifications.createdAt))
     .limit(clamp(options.limit ?? 50, 1, 200));
 }

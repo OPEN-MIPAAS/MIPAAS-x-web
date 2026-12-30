@@ -477,30 +477,26 @@ export function doctorRoutes(ctx: AppContext) {
       );
     });
 
-    app.get(
-      '/doctor/patients/:link/documents/:id/file',
-      { preHandler: canReadPhi },
-      async (request, reply) => {
-        const doc = await tx(ctx, request, async (session) => {
-          const row = await care.patientDocument(
-            session.db,
-            await care.getLink(session.db, param(request, 'link'), me(request).id),
-            param(request, 'id'),
-          );
-          await audit(session, request, 'care.document.view', row.id, undefined, 'document');
-          return row;
-        });
-        const inline = text(query(request).download) !== '1' && doc.contentType !== 'application/dicom';
-        return sendStoredFile(
-          reply,
-          ctx.files.patients,
-          doc.storagePath,
-          doc.contentType,
-          doc.originalFilename,
-          !inline,
+    app.get('/doctor/patients/:link/documents/:id/file', { preHandler: canReadPhi }, async (request, reply) => {
+      const doc = await tx(ctx, request, async (session) => {
+        const row = await care.patientDocument(
+          session.db,
+          await care.getLink(session.db, param(request, 'link'), me(request).id),
+          param(request, 'id'),
         );
-      },
-    );
+        await audit(session, request, 'care.document.view', row.id, undefined, 'document');
+        return row;
+      });
+      const inline = text(query(request).download) !== '1' && doc.contentType !== 'application/dicom';
+      return sendStoredFile(
+        reply,
+        ctx.files.patients,
+        doc.storagePath,
+        doc.contentType,
+        doc.originalFilename,
+        !inline,
+      );
+    });
 
     app.post('/doctor/patients/:link/xrays/:id/review', { preHandler: canReview }, async (request, reply) => {
       const data = body(request);
@@ -551,14 +547,7 @@ export function doctorRoutes(ctx: AppContext) {
             note: data.note,
           },
         );
-        await audit(
-          session,
-          request,
-          'consult.respond',
-          consult.id,
-          { action: text(data.action) },
-          'consult',
-        );
+        await audit(session, request, 'consult.respond', consult.id, { action: text(data.action) }, 'consult');
         return ok(reply, { consult: await care.serializeConsult(session.db, consult, 'doctor') });
       });
     });

@@ -113,11 +113,7 @@ export function serializeProfile(p: PatientProfile) {
 }
 
 
-export async function updateProfile(
-  db: Database,
-  profile: PatientProfile,
-  data: Input,
-): Promise<PatientProfile> {
+export async function updateProfile(db: Database, profile: PatientProfile, data: Input): Promise<PatientProfile> {
   const changes: Partial<typeof patientProfiles.$inferInsert> = {};
   if (has(data, 'date_of_birth')) {
     const dob = parseDay(data.date_of_birth, 'date_of_birth');
@@ -318,12 +314,7 @@ export function serializeLog(log: DailyLog) {
 }
 
 
-export async function listLogs(
-  db: Database,
-  userId: string,
-  days: number,
-  until: string,
-): Promise<DailyLog[]> {
+export async function listLogs(db: Database, userId: string, days: number, until: string): Promise<DailyLog[]> {
   return db
     .select()
     .from(dailyLogs)

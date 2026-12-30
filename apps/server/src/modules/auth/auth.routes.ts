@@ -152,12 +152,7 @@ export function authRoutes(ctx: AppContext) {
         }
         if (!user.isActive) {
           await recordAudit(session, { action: 'auth.login', meta: requestMeta, user, status: 'denied' });
-          return fail(
-            reply,
-            'This account has been deactivated. Contact your administrator.',
-            403,
-            'inactive',
-          );
+          return fail(reply, 'This account has been deactivated. Contact your administrator.', 403, 'inactive');
         }
         const role = roleOf(user.role);
         if (client === 'desktop' && !WORKSTATION_ROLES.has(role)) {
@@ -204,9 +199,7 @@ export function authRoutes(ctx: AppContext) {
     app.post(
       '/auth/mfa/verify',
       {
-        preHandler: [
-          rateLimit(ctx, 'mfa_verify', (req) => `${text(body(req).mfa_token).slice(0, 16)}|${req.ip}`),
-        ],
+        preHandler: [rateLimit(ctx, 'mfa_verify', (req) => `${text(body(req).mfa_token).slice(0, 16)}|${req.ip}`)],
       },
       async (request, reply) => {
         const data = body(request);
@@ -311,10 +304,7 @@ export function authRoutes(ctx: AppContext) {
     app.post(
       '/auth/phone/login/request',
       {
-        preHandler: [
-          rateLimit(ctx, 'phone_otp_send', phoneIdentity),
-          rateLimit(ctx, 'phone_number', phoneOnly),
-        ],
+        preHandler: [rateLimit(ctx, 'phone_otp_send', phoneIdentity), rateLimit(ctx, 'phone_number', phoneOnly)],
       },
       async (request, reply) => {
         await tx(ctx, request, (session) => phoneAuth.startPhoneLogin(ctx, session.db, body(request).phone));
@@ -326,10 +316,7 @@ export function authRoutes(ctx: AppContext) {
     app.post(
       '/auth/phone/login/confirm',
       {
-        preHandler: [
-          rateLimit(ctx, 'phone_otp_check', phoneIdentity),
-          rateLimit(ctx, 'phone_number', phoneOnly),
-        ],
+        preHandler: [rateLimit(ctx, 'phone_otp_check', phoneIdentity), rateLimit(ctx, 'phone_number', phoneOnly)],
       },
       async (request, reply) => {
         const data = body(request);
@@ -538,9 +525,7 @@ export function authRoutes(ctx: AppContext) {
       return ok(reply, {
         enabled: user.isMfaEnabled,
         enabled_at: iso(user.mfaEnabledAt),
-        recovery_codes_left: user.isMfaEnabled
-          ? await mfa.recoveryCodesLeft(reader(ctx, request).db, user.id)
-          : 0,
+        recovery_codes_left: user.isMfaEnabled ? await mfa.recoveryCodesLeft(reader(ctx, request).db, user.id) : 0,
       });
     });
 

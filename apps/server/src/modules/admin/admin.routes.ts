@@ -209,11 +209,7 @@ export function adminRoutes(ctx: AppContext) {
         }
         let updated = user;
         if (Object.keys(changes).length > 0) {
-          [updated = user] = await session.db
-            .update(users)
-            .set(changes)
-            .where(eq(users.id, user.id))
-            .returning();
+          [updated = user] = await session.db.update(users).set(changes).where(eq(users.id, user.id)).returning();
           if (revoke) {
             await revokeAllSessions(session.db, user.id); // permissions changed: sign in again
           }
@@ -289,9 +285,7 @@ export function adminRoutes(ctx: AppContext) {
       const who = text(query(request).user).trim().toLowerCase().slice(0, 100);
       const status = text(query(request).status).trim().slice(0, 50);
       const where = and(
-        action
-          ? sql`${auditLogs.action} like ${`${action.replace(/[\\%_]/gu, (c) => `\\${c}`)}%`}`
-          : undefined,
+        action ? sql`${auditLogs.action} like ${`${action.replace(/[\\%_]/gu, (c) => `\\${c}`)}%`}` : undefined,
         who ? sql`lower(coalesce(${auditLogs.username}, '')) like ${containsPattern(who)}` : undefined,
         status ? eq(auditLogs.status, status) : undefined,
       );

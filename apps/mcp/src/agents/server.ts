@@ -69,8 +69,7 @@ export function buildAgentsServer(service: AgentsService): McpServer {
     const { name } = request.params;
     const args = request.params.arguments ?? {};
     try {
-      const result =
-        name === UPLOAD_TOOL.name ? await service.upload(args.path) : await service.run(name, args);
+      const result = name === UPLOAD_TOOL.name ? await service.upload(args.path) : await service.run(name, args);
       return server.projectCallToolResult(jsonResult(absolute(result, service.baseUrl)), undefined);
     } catch (error) {
       if (error instanceof AgentsError && error.status === 404 && name !== UPLOAD_TOOL.name) {

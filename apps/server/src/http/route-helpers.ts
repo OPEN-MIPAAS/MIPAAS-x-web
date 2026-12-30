@@ -84,12 +84,7 @@ export async function sendStoredFile(
 }
 
 
-export function setSessionCookie(
-  reply: FastifyReply,
-  ctx: AppContext,
-  token: string,
-  remember: boolean,
-): void {
+export function setSessionCookie(reply: FastifyReply, ctx: AppContext, token: string, remember: boolean): void {
   // "Remember me" persists the cookie; otherwise it lasts for the browser session. Either way the
   // server-side expiry in user_sessions is what counts.
   void reply.setCookie(sessionCookieName(ctx.config.live), token, {

@@ -95,13 +95,7 @@ export function careRoutes(ctx: AppContext) {
       {
         preHandler: [
           signedIn,
-          rateLimit(
-            ctx,
-            'message',
-            (req) => me(req).id,
-            "You're sending messages too quickly.",
-            'RATE_LIMITED',
-          ),
+          rateLimit(ctx, 'message', (req) => me(req).id, "You're sending messages too quickly.", 'RATE_LIMITED'),
         ],
       },
       async (request, reply) => {

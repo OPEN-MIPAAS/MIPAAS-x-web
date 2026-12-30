@@ -65,13 +65,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> =
   radiologist: new Set(CLINICIAN),
   doctor: new Set(CLINICIAN),
   technician: new Set<Permission>(['jobs:create', 'jobs:read', 'results:read', 'models:read', 'phi:read']),
-  researcher: new Set<Permission>([
-    'jobs:read',
-    'results:read',
-    'xai:read',
-    'models:read',
-    'models:benchmark',
-  ]),
+  researcher: new Set<Permission>(['jobs:read', 'results:read', 'xai:read', 'models:read', 'models:benchmark']),
   auditor: new Set<Permission>(['jobs:read', 'jobs:read_all', 'audit:read', 'models:read']),
   patient: new Set<Permission>(['ehr:self']),
   // A self-registered clinician has no clinical access until an administrator verifies the licence.

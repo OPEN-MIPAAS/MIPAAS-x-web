@@ -28,9 +28,7 @@ export async function requeueStaleMail(ctx: AppContext): Promise<number> {
   const stale = await ctx.database.db
     .select({ id: emailOutbox.id })
     .from(emailOutbox)
-    .where(
-      and(eq(emailOutbox.status, 'queued'), lt(emailOutbox.createdAt, new Date(Date.now() - 10 * 60_000))),
-    )
+    .where(and(eq(emailOutbox.status, 'queued'), lt(emailOutbox.createdAt, new Date(Date.now() - 10 * 60_000))))
     .limit(500);
   for (const row of stale) {
     await ctx.queue.enqueue('mail.deliver', { outboxId: row.id }, { jobId: `mail-${row.id}` });
