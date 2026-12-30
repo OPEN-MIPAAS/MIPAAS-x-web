@@ -58,11 +58,7 @@ async function post(settings: TwilioSettings, url: string, fields: Record<string
 }
 
 
-export async function startVerification(
-  settings: TwilioSettings,
-  phone: string,
-  channel: Channel,
-): Promise<void> {
+export async function startVerification(settings: TwilioSettings, phone: string, channel: Channel): Promise<void> {
   try {
     await post(settings, `https://verify.twilio.com/v2/Services/${settings.verifyServiceSid}/Verifications`, {
       To: phone,
@@ -88,11 +84,7 @@ export async function startVerification(
 }
 
 
-export async function checkVerification(
-  settings: TwilioSettings,
-  phone: string,
-  code: string,
-): Promise<boolean> {
+export async function checkVerification(settings: TwilioSettings, phone: string, code: string): Promise<boolean> {
   try {
     const body = await post(
       settings,

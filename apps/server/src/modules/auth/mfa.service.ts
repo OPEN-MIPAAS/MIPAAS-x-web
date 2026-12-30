@@ -158,12 +158,7 @@ export async function disable(
 }
 
 
-export async function regenerateCodes(
-  ctx: AppContext,
-  db: Database,
-  user: User,
-  code: string,
-): Promise<string[]> {
+export async function regenerateCodes(ctx: AppContext, db: Database, user: User, code: string): Promise<string[]> {
   if (!user.isMfaEnabled || !totpOk(ctx, user, code)) {
     throw new AppError("That code isn't right.", 400, 'bad_code');
   }

@@ -26,8 +26,7 @@ function isFunctionStatement(node) {
     case 'ExportNamedDeclaration':
     case 'ExportDefaultDeclaration':
       return (
-        Boolean(node.declaration && isFunctionStatement(node.declaration)) ||
-        isFunctionValue(node.declaration)
+        Boolean(node.declaration && isFunctionStatement(node.declaration)) || isFunctionValue(node.declaration)
       );
     case 'VariableDeclaration':
       return node.declarations.length === 1 && isFunctionValue(node.declarations[0].init);
@@ -92,8 +91,7 @@ const rule = {
           loc: { start: end.loc.end, end: next.loc.start },
           messageId: 'tooFew',
           data: { count: String(count), found: String(Math.max(found, 0)) },
-          fix: (fixer) =>
-            fixer.replaceTextRange([end.range[1], next.range[0]], '\n'.repeat(count + 1) + indent),
+          fix: (fixer) => fixer.replaceTextRange([end.range[1], next.range[0]], '\n'.repeat(count + 1) + indent),
         });
       }
     }

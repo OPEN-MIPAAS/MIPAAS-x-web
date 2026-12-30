@@ -41,11 +41,7 @@ function canAnalyze(study: DoctorStudy, available: Availability): boolean {
 }
 
 
-export function serializeStudy(
-  study: DoctorStudy,
-  available: Availability,
-  options: { detail?: boolean } = {},
-) {
+export function serializeStudy(study: DoctorStudy, available: Availability, options: { detail?: boolean } = {}) {
   const analyzer = getAnalyzer(study.analyzerId);
   const out = {
     id: study.id,
@@ -346,11 +342,7 @@ export async function createStudy(
 
 
 /** Put a draft back into `processing` before queueing its analysis again. */
-export async function prepareReanalysis(
-  ctx: AppContext,
-  db: Database,
-  study: DoctorStudy,
-): Promise<DoctorStudy> {
+export async function prepareReanalysis(ctx: AppContext, db: Database, study: DoctorStudy): Promise<DoctorStudy> {
   requireDraft(study, "This report is signed; its analysis can't change.");
   if (study.status === STATUS.processing) {
     throw new AppError('This study is already being analysed.', 409, 'IN_PROGRESS');
@@ -364,11 +356,7 @@ export async function prepareReanalysis(
     .where(and(eq(doctorStudies.id, study.id), eq(doctorStudies.reportStatus, 'draft')))
     .returning();
   if (!updated) {
-    throw new AppError(
-      'This study changed while you were working on it. Reload and try again.',
-      409,
-      'CONFLICT',
-    );
+    throw new AppError('This study changed while you were working on it. Reload and try again.', 409, 'CONFLICT');
   }
   return updated;
 }
@@ -400,11 +388,7 @@ export async function updateStudy(db: Database, study: DoctorStudy, data: Input)
   if (Object.keys(changes).length === 0) {
     return study;
   }
-  const [updated] = await db
-    .update(doctorStudies)
-    .set(changes)
-    .where(eq(doctorStudies.id, study.id))
-    .returning();
+  const [updated] = await db.update(doctorStudies).set(changes).where(eq(doctorStudies.id, study.id)).returning();
   return updated ?? study;
 }
 
@@ -440,11 +424,7 @@ export async function linkPatient(
       changes.patientName = name;
     }
   }
-  const [updated] = await db
-    .update(doctorStudies)
-    .set(changes)
-    .where(eq(doctorStudies.id, study.id))
-    .returning();
+  const [updated] = await db.update(doctorStudies).set(changes).where(eq(doctorStudies.id, study.id)).returning();
   return updated ?? study;
 }
 

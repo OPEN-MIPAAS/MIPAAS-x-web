@@ -64,8 +64,7 @@ export function createMailer(config: Config, queue: JobQueue, log: Log): Mailer 
     html(title, paragraphs, cta) {
       const body = paragraphs
         .map(
-          (p) =>
-            `<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2328">${escapeHtml(p)}</p>`,
+          (p) => `<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2328">${escapeHtml(p)}</p>`,
         )
         .join('');
       const button = cta

@@ -163,9 +163,7 @@ describe('MIPAAS MCP agents toolset', () => {
   });
 
   it('reports a service that is down as a protocol error on tools/list', async () => {
-    const server = buildAgentsServer(
-      createAgentsService({ baseUrl: 'http://127.0.0.1:9', serviceKey: null }),
-    );
+    const server = buildAgentsServer(createAgentsService({ baseUrl: 'http://127.0.0.1:9', serviceKey: null }));
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     const client = new Client({ name: 'test-client', version: '1.0.0' });

@@ -84,9 +84,7 @@ export function absolute(value: unknown, baseUrl: string): unknown {
 
 
 function expandHome(path: string): string {
-  return path === '~' || path.startsWith('~/') || path.startsWith('~\\')
-    ? join(homedir(), path.slice(1))
-    : path;
+  return path === '~' || path.startsWith('~/') || path.startsWith('~\\') ? join(homedir(), path.slice(1)) : path;
 }
 
 
@@ -162,8 +160,7 @@ export function createAgentsService(options: AgentsServiceOptions): AgentsServic
     const text = await response.text();
     const parsed = parseJson(text);
     if (!response.ok) {
-      const message =
-        isRecord(parsed) && typeof parsed.error === 'string' ? parsed.error : text.slice(0, 500);
+      const message = isRecord(parsed) && typeof parsed.error === 'string' ? parsed.error : text.slice(0, 500);
       throw new AgentsError(`agents service ${response.status}: ${message}`, response.status);
     }
     return parsed;

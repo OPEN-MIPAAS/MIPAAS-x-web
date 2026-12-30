@@ -50,8 +50,7 @@ import { queueAnalysis } from '../imaging/analysis.service.ts';
 import { unreadCount } from '../notifications/notify.service.ts';
 import * as ehr from './ehr.service.ts';
 
-type PatientTable =
-  typeof dailyLogs | typeof patientMedications | typeof patientDocuments | typeof xrayStudies;
+type PatientTable = typeof dailyLogs | typeof patientMedications | typeof patientDocuments | typeof xrayStudies;
 
 export function patientRoutes(ctx: AppContext) {
   return (app: FastifyInstance): void => {
@@ -125,53 +124,42 @@ export function patientRoutes(ctx: AppContext) {
       ): Promise<number> => (await db.select({ n: count() }).from(table).where(where))[0]?.n ?? 0;
 
       // Independent reads run concurrently: the page costs the slowest query, not the sum of them.
-      const [
-        profile,
-        medsToday,
-        latestXrays,
-        latest,
-        adherence7d,
-        streak,
-        active,
-        pending,
-        upcoming,
-        counts,
-      ] = await Promise.all([
-        ehr.getOrCreateProfile(db, uid),
-        ehr.medicationDay(db, uid, day),
-        ehr.listXrays(db, uid, 1),
-        ehr.latestReadings(db, uid),
-        ehr.adherence(db, uid, day, 7),
-        ehr.loggingStreak(db, uid, day),
-        care.linksFor(db, uid, 'patient', ['active']),
-        care.linksFor(db, uid, 'patient', ['pending']),
-        care.listConsults(db, uid, 'patient', { upcoming: true }),
-        Promise.all([
-          countOf(dailyLogs, and(eq(dailyLogs.userId, uid), eq(dailyLogs.logDate, day))),
-          countOf(dailyLogs, eq(dailyLogs.userId, uid)),
-          countOf(
-            patientMedications,
-            and(eq(patientMedications.userId, uid), eq(patientMedications.isActive, true)),
-          ),
-          countOf(patientDocuments, eq(patientDocuments.userId, uid)),
-          countOf(xrayStudies, eq(xrayStudies.userId, uid)),
-          countOf(
-            doctorStudies,
-            and(eq(doctorStudies.patientUserId, uid), eq(doctorStudies.reportStatus, 'signed')),
-          ),
-        ]),
-      ]);
+      const [profile, medsToday, latestXrays, latest, adherence7d, streak, active, pending, upcoming, counts] =
+        await Promise.all([
+          ehr.getOrCreateProfile(db, uid),
+          ehr.medicationDay(db, uid, day),
+          ehr.listXrays(db, uid, 1),
+          ehr.latestReadings(db, uid),
+          ehr.adherence(db, uid, day, 7),
+          ehr.loggingStreak(db, uid, day),
+          care.linksFor(db, uid, 'patient', ['active']),
+          care.linksFor(db, uid, 'patient', ['pending']),
+          care.listConsults(db, uid, 'patient', { upcoming: true }),
+          Promise.all([
+            countOf(dailyLogs, and(eq(dailyLogs.userId, uid), eq(dailyLogs.logDate, day))),
+            countOf(dailyLogs, eq(dailyLogs.userId, uid)),
+            countOf(
+              patientMedications,
+              and(eq(patientMedications.userId, uid), eq(patientMedications.isActive, true)),
+            ),
+            countOf(patientDocuments, eq(patientDocuments.userId, uid)),
+            countOf(xrayStudies, eq(xrayStudies.userId, uid)),
+            countOf(
+              doctorStudies,
+              and(eq(doctorStudies.patientUserId, uid), eq(doctorStudies.reportStatus, 'signed')),
+            ),
+          ]),
+        ]);
       const [checkIns, logs, medications, documents, xrays, reports] = counts;
       const slots = medsToday.flatMap((m) => m.doses);
       const invitations = pending.filter((l) => l.requestedBy === 'doctor');
-      const [doctorLinks, pendingInvites, unreadMessages, unreadNotifications, nextConsult] =
-        await Promise.all([
-          care.serializeLinks(db, active, 'patient'),
-          care.serializeLinks(db, invitations, 'patient'),
-          care.unreadMessages(db, uid, 'patient'),
-          unreadCount(db, uid),
-          upcoming[0] ? care.serializeConsult(db, upcoming[0], 'patient') : Promise.resolve(null),
-        ]);
+      const [doctorLinks, pendingInvites, unreadMessages, unreadNotifications, nextConsult] = await Promise.all([
+        care.serializeLinks(db, active, 'patient'),
+        care.serializeLinks(db, invitations, 'patient'),
+        care.unreadMessages(db, uid, 'patient'),
+        unreadCount(db, uid),
+        upcoming[0] ? care.serializeConsult(db, upcoming[0], 'patient') : Promise.resolve(null),
+      ]);
       return ok(reply, {
         date: day,
         profile: ehr.serializeProfile(profile),
@@ -503,10 +491,7 @@ export function patientRoutes(ctx: AppContext) {
         // The model runs in the worker; most uploads finish within the wait and answer with the result.
         await queueAnalysis(ctx, 'patient_xray', study.id);
         const [fresh] = await ctx.database.db.select().from(xrayStudies).where(eq(xrayStudies.id, study.id));
-        request.log.info(
-          { study_id: study.id, status: fresh?.status ?? study.status },
-          'patient_xray_uploaded',
-        );
+        request.log.info({ study_id: study.id, status: fresh?.status ?? study.status }, 'patient_xray_uploaded');
         return ok(reply, { xray: ehr.serializeXray(fresh ?? study, { detail: true }) }, 201);
       },
     );

@@ -472,8 +472,7 @@ export async function executeRun(ctx: AppContext, runId: string): Promise<void> 
         ? {
             outputJson: JSON.stringify(result),
             llmUsed: Boolean(meta.llm_used),
-            llmModel:
-              typeof meta.llm_model === 'string' && meta.llm_model ? meta.llm_model.slice(0, 80) : null,
+            llmModel: typeof meta.llm_model === 'string' && meta.llm_model ? meta.llm_model.slice(0, 80) : null,
             guard: typeof meta.guard === 'string' && meta.guard ? meta.guard.slice(0, 200) : null,
           }
         : {}),
@@ -579,11 +578,9 @@ export async function patientContext(
     out.adherence_7d = await ehr.adherence(db, user.id, today, 7);
     out.adherence_30d = await ehr.adherence(db, user.id, today, 30);
   } else if (section === 'reports') {
-    const reports = await panel.serializeForPatient(
-      db,
-      (await panel.sharedReports(db, user.id)).slice(0, 5),
-      { detail: true },
-    );
+    const reports = await panel.serializeForPatient(db, (await panel.sharedReports(db, user.id)).slice(0, 5), {
+      detail: true,
+    });
     out.reports = reports.map((r) => ({
       modality: r.modality,
       study_date: r.study_date,

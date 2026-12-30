@@ -53,9 +53,7 @@ export type Viewer = 'patient' | 'doctor';
 const OPEN_CONSULTS = ['requested', 'scheduled'];
 
 export function scopesOf(link: CareLink): CareScope[] {
-  return stringList(link.scopesJson).filter((s): s is CareScope =>
-    (CARE_SCOPES as readonly string[]).includes(s),
-  );
+  return stringList(link.scopesJson).filter((s): s is CareScope => (CARE_SCOPES as readonly string[]).includes(s));
 }
 
 
@@ -119,9 +117,10 @@ export async function serializeLinks(db: Database, links: CareLink[], viewer: Vi
   const doctorProfiles =
     viewer === 'patient' && ids.length > 0
       ? new Map(
-          (await db.select().from(clinicianProfiles).where(inArray(clinicianProfiles.userId, ids))).map(
-            (p) => [p.userId, p],
-          ),
+          (await db.select().from(clinicianProfiles).where(inArray(clinicianProfiles.userId, ids))).map((p) => [
+            p.userId,
+            p,
+          ]),
         )
       : new Map<string, ClinicianProfile>();
   const patientProfileMap =
@@ -297,9 +296,7 @@ export async function getLink(db: Database, linkId: string, userId: string): Pro
   const [link] = await db
     .select()
     .from(careLinks)
-    .where(
-      and(eq(careLinks.id, linkId), or(eq(careLinks.patientId, userId), eq(careLinks.doctorId, userId))),
-    );
+    .where(and(eq(careLinks.id, linkId), or(eq(careLinks.patientId, userId), eq(careLinks.doctorId, userId))));
   if (!link) {
     throw notFound();
   }
@@ -455,11 +452,7 @@ export async function respond(
           : {}),
       }
     : { status: 'declined', endedAt: now, endedBy: actorRole };
-  const [updated] = await session.db
-    .update(careLinks)
-    .set(changes)
-    .where(eq(careLinks.id, link.id))
-    .returning();
+  const [updated] = await session.db.update(careLinks).set(changes).where(eq(careLinks.id, link.id)).returning();
   await notify(
     ctx,
     session,
@@ -473,12 +466,7 @@ export async function respond(
 }
 
 
-export async function endLink(
-  ctx: AppContext,
-  session: Session,
-  link: CareLink,
-  actor: User,
-): Promise<CareLink> {
+export async function endLink(ctx: AppContext, session: Session, link: CareLink, actor: User): Promise<CareLink> {
   const actorRole: Viewer = actor.id === link.patientId ? 'patient' : 'doctor';
   if (link.status !== 'pending' && link.status !== 'active') {
     return link;
@@ -555,9 +543,7 @@ export async function listMessages(
   return db
     .select()
     .from(careMessages)
-    .where(
-      and(eq(careMessages.linkId, link.id), after ? sql`${careMessages.createdAt} > ${after}` : undefined),
-    )
+    .where(and(eq(careMessages.linkId, link.id), after ? sql`${careMessages.createdAt} > ${after}` : undefined))
     .orderBy(asc(careMessages.createdAt))
     .limit(clamp(limit, 1, 500));
 }
@@ -607,9 +593,7 @@ export async function markThreadRead(db: Database, link: CareLink, readerId: str
   const rows = await db
     .update(careMessages)
     .set({ readAt: new Date() })
-    .where(
-      and(eq(careMessages.linkId, link.id), ne(careMessages.senderId, readerId), isNull(careMessages.readAt)),
-    )
+    .where(and(eq(careMessages.linkId, link.id), ne(careMessages.senderId, readerId), isNull(careMessages.readAt)))
     .returning({ id: careMessages.id });
   return rows.length;
 }
@@ -639,11 +623,7 @@ export async function unreadByLink(
     .select({ linkId: careMessages.linkId, n: count() })
     .from(careMessages)
     .where(
-      and(
-        inArray(careMessages.linkId, linkIds),
-        ne(careMessages.senderId, readerId),
-        isNull(careMessages.readAt),
-      ),
+      and(inArray(careMessages.linkId, linkIds), ne(careMessages.senderId, readerId), isNull(careMessages.readAt)),
     )
     .groupBy(careMessages.linkId);
   return new Map(rows.map((r) => [r.linkId, r.n]));
@@ -678,8 +658,7 @@ export async function threadsFor(db: Database, userId: string, role: Viewer) {
       unread: unread.get(link.id) ?? 0,
     };
   });
-  const activity = (t: (typeof threads)[number]): string =>
-    t.last_message?.created_at ?? t.link?.created_at ?? '';
+  const activity = (t: (typeof threads)[number]): string => t.last_message?.created_at ?? t.link?.created_at ?? '';
   return threads.sort((a, b) => activity(b).localeCompare(activity(a)));
 }
 
@@ -842,11 +821,7 @@ export async function createReview(
 }
 
 
-export async function reviewsFor(
-  db: Database,
-  targetType: string,
-  targetId: string,
-): Promise<ClinicianReview[]> {
+export async function reviewsFor(db: Database, targetType: string, targetId: string): Promise<ClinicianReview[]> {
   return db
     .select()
     .from(clinicianReviews)

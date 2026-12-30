@@ -172,14 +172,10 @@ export class Client {
         ...(method === 'GET' ? {} : { origin: ORIGIN, 'sec-fetch-site': 'same-origin' }),
         ...(this.cookie ? { cookie: this.cookie } : {}),
         ...(this.bearer ? { authorization: `Bearer ${this.bearer}` } : {}),
-        ...(payload !== undefined && !(payload instanceof Buffer)
-          ? { 'content-type': 'application/json' }
-          : {}),
+        ...(payload !== undefined && !(payload instanceof Buffer) ? { 'content-type': 'application/json' } : {}),
         ...headers,
       },
-      ...(payload === undefined
-        ? {}
-        : { payload: payload instanceof Buffer ? payload : JSON.stringify(payload) }),
+      ...(payload === undefined ? {} : { payload: payload instanceof Buffer ? payload : JSON.stringify(payload) }),
     });
     const setCookie = response.cookies.find((c) => c.name === 'mipaas_session');
     if (setCookie) {

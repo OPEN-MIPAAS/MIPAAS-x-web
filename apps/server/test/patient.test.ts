@@ -63,9 +63,7 @@ describe('patient record', () => {
     assert.equal(overview.body.data.latest.systolic.diastolic, 100);
     assert.ok(overview.body.data.streak_days >= 1);
     const notes = await client.get<{ notifications: { kind: string; severity: string }[] }>('/notifications');
-    assert.ok(
-      notes.body.data.notifications.some((n) => n.kind === 'vitals.alert' && n.severity === 'critical'),
-    );
+    assert.ok(notes.body.data.notifications.some((n) => n.kind === 'vitals.alert' && n.severity === 'critical'));
   });
 
   it('tracks medicines, dose ticks (idempotently) and adherence', async () => {

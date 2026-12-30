@@ -69,8 +69,7 @@ const TOOLS = [
       'Stroke-risk score for atrial fibrillation from the 2024 ESC guideline, with the guideline statement for the score.',
     kind: 'calculator',
     input: cha2ds2vaInput,
-    run: (_ctx, _db, _doctor, input) =>
-      Promise.resolve({ result: cha2ds2va(input), subjectId: null, audit: {} }),
+    run: (_ctx, _db, _doctor, input) => Promise.resolve({ result: cha2ds2va(input), subjectId: null, audit: {} }),
   }),
   tool({
     key: 'patient_timeline',

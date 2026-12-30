@@ -47,11 +47,7 @@ export async function issueToken(
 
 
 /** The live token row (unused, not expired) without consuming it, or null. */
-export async function peekToken(
-  db: Database,
-  purpose: TokenPurpose,
-  token: string,
-): Promise<AuthToken | null> {
+export async function peekToken(db: Database, purpose: TokenPurpose, token: string): Promise<AuthToken | null> {
   if (!token) {
     return null;
   }
@@ -77,11 +73,7 @@ export async function markUsed(db: Database, tokenId: string): Promise<boolean> 
 }
 
 
-export async function consumeToken(
-  db: Database,
-  purpose: TokenPurpose,
-  token: string,
-): Promise<AuthToken | null> {
+export async function consumeToken(db: Database, purpose: TokenPurpose, token: string): Promise<AuthToken | null> {
   const row = await peekToken(db, purpose, token);
   return row && (await markUsed(db, row.id)) ? row : null;
 }

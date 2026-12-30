@@ -117,10 +117,7 @@ export const notifications = pgTable(
     readAt: utc('read_at'),
     emailedAt: utc('emailed_at'),
   },
-  (t) => [
-    index('ix_notifications_user_read').on(t.userId, t.readAt),
-    index('ix_notifications_kind').on(t.kind),
-  ],
+  (t) => [index('ix_notifications_user_read').on(t.userId, t.readAt), index('ix_notifications_kind').on(t.kind)],
 );
 
 export const notificationPreferences = pgTable(

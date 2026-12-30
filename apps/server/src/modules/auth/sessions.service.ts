@@ -164,9 +164,7 @@ export async function revokeSessionById(db: Database, userId: string, sessionId:
   const rows = await db
     .update(userSessions)
     .set({ isRevoked: true })
-    .where(
-      and(eq(userSessions.id, sessionId), eq(userSessions.userId, userId), eq(userSessions.isRevoked, false)),
-    )
+    .where(and(eq(userSessions.id, sessionId), eq(userSessions.userId, userId), eq(userSessions.isRevoked, false)))
     .returning({ id: userSessions.id });
   return rows.length === 1;
 }

@@ -13,12 +13,7 @@
  * plus the same JSON as text, and reports refusals (no consent, scope not shared, not found) as tool
  * errors the assistant can read, per the MCP tools specification.
  */
-import {
-  fromJsonSchema,
-  McpServer,
-  type CallToolResult,
-  type JsonSchemaType,
-} from '@modelcontextprotocol/server';
+import { fromJsonSchema, McpServer, type CallToolResult, type JsonSchemaType } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { errorResult, jsonResult } from '../results.ts';
 import { ApiError, type Api } from './api.ts';
@@ -124,9 +119,7 @@ export async function buildServer(api: Api): Promise<McpServer> {
         annotations: READ_ONLY,
       },
       (args) =>
-        attempt(
-          async () => (await api.post<{ result: unknown }>(`/doctor/tools/${tool.key}/run`, args)).result,
-        ),
+        attempt(async () => (await api.post<{ result: unknown }>(`/doctor/tools/${tool.key}/run`, args)).result),
     );
   }
 

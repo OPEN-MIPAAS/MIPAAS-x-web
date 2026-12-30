@@ -19,9 +19,7 @@ import {
 
 export const ALL_CONSULT_MODES = ['video', 'in_person', 'chat'];
 
-export function displayName(
-  user: Pick<User, 'firstName' | 'lastName' | 'username'> | null | undefined,
-): string {
+export function displayName(user: Pick<User, 'firstName' | 'lastName' | 'username'> | null | undefined): string {
   if (!user) {
     return 'Former member';
   }

@@ -27,13 +27,9 @@ const lintConfig = [
 ];
 
 function listFiles() {
-  const out = execFileSync(
-    'git',
-    ['ls-files', '--cached', '--others', '--exclude-standard', '--', ...ROOTS],
-    {
-      encoding: 'utf8',
-    },
-  );
+  const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', ...ROOTS], {
+    encoding: 'utf8',
+  });
   return out.split('\n').filter(Boolean);
 }
 

@@ -13,13 +13,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { AppContext } from '../../context.ts';
 import { inTransaction } from '../../db/session.ts';
-import {
-  doctorStudies,
-  users,
-  xrayStudies,
-  type DoctorStudy,
-  type XrayStudy,
-} from '../../db/schema/index.ts';
+import { doctorStudies, users, xrayStudies, type DoctorStudy, type XrayStudy } from '../../db/schema/index.ts';
 import type { JobContext, JobPayloads } from '../../jobs/queue.ts';
 import type { FileStore } from '../../lib/files.ts';
 import { alertOnScreening } from '../care/care.service.ts';
@@ -32,14 +26,7 @@ const DOCTOR_FAILURE = "The study was saved but couldn't be analysed. Try runnin
 
 type Row = Pick<
   XrayStudy,
-  | 'id'
-  | 'userId'
-  | 'status'
-  | 'storagePath'
-  | 'originalFilename'
-  | 'contentType'
-  | 'previewPath'
-  | 'heatmapPath'
+  'id' | 'userId' | 'status' | 'storagePath' | 'originalFilename' | 'contentType' | 'previewPath' | 'heatmapPath'
 >;
 
 interface Outcome {
@@ -98,9 +85,7 @@ async function storeImages(store: FileStore, row: Row, kind: string, result: Inf
   const heatmap = decodePng(result.heatmap_png);
   const previewPath = preview ? await store.save(row.userId, kind, preview, '.png') : null;
   const heatmapPath =
-    heatmap && !(preview && heatmap.equals(preview))
-      ? await store.save(row.userId, kind, heatmap, '.png')
-      : null;
+    heatmap && !(preview && heatmap.equals(preview)) ? await store.save(row.userId, kind, heatmap, '.png') : null;
   return { previewPath, heatmapPath };
 }
 

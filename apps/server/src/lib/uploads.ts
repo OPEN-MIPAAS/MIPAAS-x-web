@@ -30,10 +30,7 @@ export function sniffType(blob: Buffer): Sniffed | null {
   if (blob[0] === 0xff && blob[1] === 0xd8 && blob[2] === 0xff) {
     return { contentType: 'image/jpeg', extension: '.jpg' };
   }
-  if (
-    blob.subarray(0, 4).toString('latin1') === 'RIFF' &&
-    blob.subarray(8, 12).toString('latin1') === 'WEBP'
-  ) {
+  if (blob.subarray(0, 4).toString('latin1') === 'RIFF' && blob.subarray(8, 12).toString('latin1') === 'WEBP') {
     return { contentType: 'image/webp', extension: '.webp' };
   }
   if (blob.length > 132 && blob.subarray(128, 132).toString('latin1') === 'DICM') {

@@ -81,9 +81,7 @@ async function promptPassword(): Promise<string> {
 
 
 async function print(session: Session, user: User): Promise<void> {
-  console.log(
-    JSON.stringify({ ...(await serializeUser(session.db, user)), is_active: user.isActive }, null, 2),
-  );
+  console.log(JSON.stringify({ ...(await serializeUser(session.db, user)), is_active: user.isActive }, null, 2));
 }
 
 
