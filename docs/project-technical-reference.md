@@ -72,7 +72,7 @@
 
 | Service / Process | Code Location | Runtime & Framework | Default Port / Address | Purpose |
 |---|---|---|---|---|
-| **Web Frontend (`web`)** | `apps/client/` *(referred to as `apps/frontend` in older docs/CI)* | Node.js, Next.js `16.4.6`, React `19.3.1` | `http://localhost:3000` | Patient EHR portal, auth pages, admin console, marketing homepage; proxies `/api/v1/*` → `:8080` and `/api/chat/*` → `:8200` |
+| **Web Frontend (`web`)** | `apps/client/` | Node.js, Next.js `16.4.6`, React `19.3.1` | `http://localhost:3000` | Patient EHR portal, auth pages, admin console, marketing homepage; proxies `/api/v1/*` → `:8080` and `/api/chat/*` → `:8200` |
 | **API Server (`api`)** | `apps/server/src/main.ts` | Node.js `>=24.11`, TypeScript, Fastify `5.12.8` | `http://127.0.0.1:8080` | Core REST API (`/api/v1/*`), auth/RBAC, CSRF/rate-limiting, PostgreSQL access, job enqueuing |
 | **Background Worker (`worker`)** | `apps/server/src/worker.ts` | Node.js, TypeScript, BullMQ `6.7.10` | *(No HTTP port; reads Redis)* | Processes async queues: `mipaas-imaging`, `mipaas-agents`, `mipaas-mail`, `mipaas-phone` |
 | **Migration Runner (`migrate`)** | `apps/server/src/cli/migrate.ts` | Node.js, `pg` | *(One-shot CLI)* | Applies numbered SQL migrations (`apps/server/migrations/*.sql`) under a PostgreSQL advisory lock |

@@ -5,7 +5,7 @@ node_modules/
 **/coverage/
 package-lock.json
 **/package-lock.json
-apps/frontend/
+apps/client/
 apps/desktop/
 apps/agents/
 apps/inference/

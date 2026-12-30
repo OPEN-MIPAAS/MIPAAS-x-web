@@ -50,7 +50,7 @@ consultations. AI agents and deterministic clinical tools prepare work for a per
 | Service     | Code             | Role                                                                                        | Scales                      |
 | ----------- | ---------------- | ------------------------------------------------------------------------------------------- | --------------------------- |
 | `edge`      | `infra/deploy/nginx` | TLS termination, HTTP to HTTPS, per-address limits, request id, unknown host names refused | one per host                |
-| `web`       | `apps/frontend`  | Next.js: patient portal, sign-in, administration                                            | stateless, replicas         |
+| `web`       | `apps/client`  | Next.js: patient portal, sign-in, administration                                            | stateless, replicas         |
 | `api`       | `apps/server`       | Fastify: every `/api/v1` route; queues jobs                                                 | stateless, replicas         |
 | `worker`    | `apps/server` (`dist/worker.js`) | runs jobs: imaging analyses, agent runs, e-mail, text messages                 | replicas, per-queue concurrency |
 | `migrate`   | `apps/server` (`dist/cli/migrate.js`) | applies SQL migrations, then exits; `api` and `worker` wait for it        | one-shot                    |
