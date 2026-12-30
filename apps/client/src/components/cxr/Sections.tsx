@@ -2,7 +2,7 @@ import React from 'react';
 import Orb from '@/components/home/Orb';
 import { Grain, MonoLabel, Reveal } from '@/components/home/ui';
 import ScreeningConsole from './ScreeningConsole';
-import { AGENTS, AUTONOMY, PATHOLOGIES, THRESHOLDS, label, type Autonomy } from './data';
+import { AGENTS, AUTONOMY, DESCRIPTIONS, PATHOLOGIES, label, type Autonomy } from './data';
 
 export function CxrHero() {
   return (
@@ -16,15 +16,16 @@ export function CxrHero() {
       <div className="h-container relative">
         <MonoLabel className="text-[var(--h-muted)]">Chest X-ray screening</MonoLabel>
         <h1 className="h-display-xl mt-4 max-w-[900px] text-balance text-[var(--h-text)]">
-          One radiograph, nine agents, fourteen findings.
+          One radiograph, nine agents, seven targets.
         </h1>
         <p className="h-intro mt-6 max-w-[720px] text-[var(--h-muted)]">
-          See how a chest X-ray moves through MIPAAS: checked, de-identified, scored by DenseNet-121, triaged, compared with
-          priors and drafted into a report that a radiologist signs.
+          See how a chest X-ray moves through MIPAAS: checked, de-identified, scored by the CheXpert ensemble, triaged, compared
+          with priors and drafted into a report that a radiologist signs. Six findings plus support devices — it does not assess
+          pneumothorax, nodules, masses or fractures.
         </p>
         <dl className="mt-12 grid max-w-[880px] grid-cols-2 gap-px overflow-hidden rounded-[16px] bg-[var(--h-hairline)] sm:grid-cols-4">
           {[
-            ['14', 'findings scored per film'],
+            ['7', 'targets scored per film (6 findings + support devices)'],
             ['9', 'agents around the model'],
             ['3', 'autonomy levels, L0 to L2'],
             ['1', 'radiologist signs every report'],
@@ -65,12 +66,13 @@ export function ConsoleSection() {
 
 export function ModelSection() {
   const spec = [
-    ['Architecture', 'DenseNet-121'],
-    ['Fallback', 'ResNet-18, same 14 labels'],
-    ['Input', 'Single-channel grayscale radiograph'],
-    ['Output', '14 independent sigmoid scores'],
-    ['Decision', 'Per-class thresholds, tuned per label'],
-    ['Explainability', 'Focus map for every positive finding'],
+    ['Architecture', 'DenseNet-121 + EfficientNetV2-S + RAD-DINO ViT-B/14 (~114M parameters)'],
+    ['Combination', 'Each network scores the image and its mirror; mean of the six probabilities'],
+    ['Input', 'Grayscale radiograph (512 px / 512 px / 518 px per network)'],
+    ['Output', '7 target scores: 6 findings + support devices'],
+    ['Decision', 'Per-target thresholds stored in the checkpoint, fitted with Youden’s J'],
+    ['Explainability', 'Grad-CAM attention map for the strongest flagged finding (DenseNet-121 member)'],
+    ['Not assessed', 'Pneumothorax, nodules, masses, fractures'],
   ];
   return (
     <section id="model" className="scroll-mt-24 pt-[var(--h-section-y)]">
@@ -81,10 +83,11 @@ export function ModelSection() {
             <div className="relative grid gap-12 lg:grid-cols-12">
               <div className="lg:col-span-5">
                 <MonoLabel className="text-[var(--h-ink-muted)]">The model</MonoLabel>
-                <h2 className="h-display-l mt-3 text-[var(--h-ink)]">Fourteen findings, each with its own bar.</h2>
+                <h2 className="h-display-l mt-3 text-[var(--h-ink)]">Six findings and support devices, each with its own bar.</h2>
                 <p className="h-body mt-6 text-[var(--h-ink-muted)]">
-                  The model scores each pathology independently, so one film can be positive for several. Each label has its own
-                  threshold, set lower where a miss costs more.
+                  The ensemble scores each target independently, so one film can flag several. Each target has its own threshold, stored
+                  in the model checkpoint. Support devices are reported but are not a finding, and severity is HIGH, MODERATE or
+                  NORMAL — never CRITICAL, because the model cannot see the findings that are emergencies.
                 </p>
                 <dl className="mt-10 divide-y divide-black/10 border-y border-black/10">
                   {spec.map(([k, v]) => (
@@ -96,21 +99,19 @@ export function ModelSection() {
                 </dl>
               </div>
               <div className="lg:col-span-7">
-                <p className="h-label text-[var(--h-ink-muted)]">Decision thresholds</p>
+                <p className="h-label text-[var(--h-ink-muted)]">Assessed targets</p>
                 <ul className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
                   {PATHOLOGIES.map((p) => (
                     <li key={p}>
-                      <div className="flex items-baseline justify-between text-[14px]">
-                        <span className="text-[var(--h-ink)]">{label(p)}</span>
-                        <span className="font-mono text-[12px] text-[var(--h-ink-muted)]">{THRESHOLDS[p].toFixed(2)}</span>
-                      </div>
-                      <div className="mt-1 h-1 rounded-full bg-black/10">
-                        <div className="h-full rounded-full bg-[var(--h-ink)]" style={{ width: `${THRESHOLDS[p] * 250}%` }} />
-                      </div>
+                      <span className="block text-[14px] font-medium text-[var(--h-ink)]">{label(p)}</span>
+                      <span className="mt-0.5 block text-[13px] leading-[18px] text-[var(--h-ink-muted)]">{DESCRIPTIONS[p]}</span>
                     </li>
                   ))}
                 </ul>
-                <p className="mt-6 text-[13px] text-[var(--h-ink-muted)]">Bars scaled to 0.40. A score at or above the threshold counts as positive.</p>
+                <p className="mt-6 text-[13px] text-[var(--h-ink-muted)]">
+                  A target is flagged when its score reaches its checkpoint threshold. The model does not assess pneumothorax,
+                  nodules, masses or fractures, and a reading never claims those are absent.
+                </p>
               </div>
             </div>
           </div>

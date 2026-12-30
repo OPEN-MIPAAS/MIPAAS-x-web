@@ -64,7 +64,7 @@ export default function CxrFilm({
         <path d="M56 17 C66 16 78 24 83 40 C87 54 87 70 85 80 C78 77 70 76 64 78 C58 66 56 40 56 17Z" fill={`url(#${id}-lung)`} />
       </g>
 
-      {/* lung markings (vessels), hidden at the right apex when there is a pneumothorax */}
+      {/* lung markings (vessels) */}
       <g stroke="#6b6f76" strokeWidth="0.35" fill="none" opacity="0.55" strokeLinecap="round">
         {[
           'M44 40 C38 38 32 36 26 30',
@@ -73,20 +73,13 @@ export default function CxrFilm({
           'M44 46 C40 50 36 56 32 64',
           'M45 42 C40 36 37 30 34 24',
         ].map((d, i) => (
-          <path key={i} d={d} opacity={study.pneumothorax && i === 0 ? 0 : 1} />
+          <path key={i} d={d} />
         ))}
         {['M56 42 C62 38 68 34 74 28', 'M56 46 C64 46 72 48 80 50', 'M57 50 C62 56 68 62 76 68', 'M56 44 C60 38 63 32 66 24'].map((d, i) => (
           <path key={i} d={d} />
         ))}
       </g>
 
-      {study.pneumothorax && (
-        <g clipPath={`url(#${id}-rlung)`}>
-          {/* collapsed lung edge: dark, marking-free space lateral to the visceral pleural line */}
-          <path d="M44 17 C34 16 22 24 17 40 L17 48 C24 46 28 38 30 30 C32 24 36 19 44 17Z" fill="#030304" />
-          <path d="M17 48 C24 46 28 38 30 30 C32 24 36 19 42 17.5" stroke="#d8dadd" strokeWidth="0.4" fill="none" />
-        </g>
-      )}
 
       {/* ribs */}
       <g stroke="#9a9ea5" strokeWidth="1.1" fill="none" opacity="0.32" strokeLinecap="round">
@@ -117,7 +110,6 @@ export default function CxrFilm({
       <path d="M53 82 C62 76 76 76 86 82" stroke="#b9bcc1" strokeWidth="0.9" fill="none" opacity="0.7" />
 
       {study.effusion && <path d="M15 82 C18 74 24 72 30 74 C36 76 42 78 46 82Z" fill="#b5b8bd" opacity="0.65" filter={`url(#${id}-soft)`} />}
-      {study.nodule && <circle cx="66" cy="44" r="2.4" fill="#c9cbcf" opacity="0.8" filter={`url(#${id}-soft)`} />}
 
       {/* film grain + markers */}
       <rect width="100" height="120" filter={`url(#${id}-grain)`} />
@@ -125,7 +117,7 @@ export default function CxrFilm({
         R
       </text>
 
-      {/* focus maps */}
+      {/* Grad-CAM attention map regions */}
       <g style={{ transition: 'opacity 400ms', opacity: showMap ? 1 : 0 }}>
         {study.regions.map((r) => (
           <Hotspot key={r.pathology} r={r} fill={`url(#${id}-heat)`} dim={active !== null && active !== r.pathology} onHover={onHover} />

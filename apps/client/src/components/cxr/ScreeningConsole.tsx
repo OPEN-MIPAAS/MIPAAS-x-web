@@ -5,11 +5,11 @@ import { useReducedMotion } from '@/components/home/hooks';
 import { MonoLabel, cx } from '@/components/home/ui';
 import CxrFilm from './CxrFilm';
 import {
-  CRITICAL,
+  ACUTE,
   PATHOLOGIES,
   PIPELINE,
+  SAMPLE_THRESHOLDS,
   STUDIES,
-  THRESHOLDS,
   label,
   positives,
   type Pathology,
@@ -22,9 +22,9 @@ const TRIAGE_STEP = PIPELINE.findIndex((s) => s.key === 'triage');
 const REPORT_STEP = PIPELINE.findIndex((s) => s.key === 'report');
 
 const PRIORITY_STYLE: Record<Priority, string> = {
-  STAT: 'bg-[#ff4d6d]/15 text-[#ff8197] ring-[#ff4d6d]/40',
-  URGENT: 'bg-amber-400/15 text-amber-300 ring-amber-400/40',
-  ROUTINE: 'bg-[#34C0AE]/15 text-[#6FD8C8] ring-[#34C0AE]/40',
+  HIGH: 'bg-[#ff4d6d]/15 text-[#ff8197] ring-[#ff4d6d]/40',
+  MODERATE: 'bg-amber-400/15 text-amber-300 ring-amber-400/40',
+  NORMAL: 'bg-[#34C0AE]/15 text-[#6FD8C8] ring-[#34C0AE]/40',
 };
 
 /** Interactive walk-through of one chest X-ray study moving through the agents and the model. */
@@ -113,7 +113,7 @@ export default function ScreeningConsole() {
                 onChange={(e) => setShowMap(e.target.checked)}
                 className="h-3.5 w-3.5 accent-[#34C0AE]"
               />
-              Focus map
+              Attention map
             </label>
           </div>
         </div>
@@ -176,12 +176,12 @@ export default function ScreeningConsole() {
             <MonoLabel className="text-[var(--h-muted)]">
               <span id="cxr-scores">Model output</span>
             </MonoLabel>
-            <span className="font-mono text-[10px] text-[var(--h-muted)]">score · │ threshold</span>
+            <span className="font-mono text-[10px] text-[var(--h-muted)]">score · │ illustrative cut-off</span>
           </div>
           <ul className="mt-4 space-y-2">
             {PATHOLOGIES.map((p) => {
               const score = study.scores[p];
-              const pos = score >= THRESHOLDS[p];
+              const pos = score >= SAMPLE_THRESHOLDS[p];
               return (
                 <li
                   key={p}
@@ -192,7 +192,7 @@ export default function ScreeningConsole() {
                   <div className="flex items-baseline justify-between text-[12px]">
                     <span className={cx(pos && modelDone ? 'font-medium text-[var(--h-text)]' : 'text-[var(--h-muted)]')}>
                       {label(p)}
-                      {pos && modelDone && CRITICAL.has(p) && <span className="ml-1.5 font-mono text-[9px] uppercase text-[#ff8197]">Critical</span>}
+                      {pos && modelDone && ACUTE.has(p) && <span className="ml-1.5 font-mono text-[9px] uppercase text-[#ff8197]">Acute</span>}
                     </span>
                     <span className="font-mono text-[11px] text-[var(--h-muted)]">{modelDone ? score.toFixed(2) : '–'}</span>
                   </div>
@@ -201,10 +201,10 @@ export default function ScreeningConsole() {
                       className="h-full rounded-full transition-[width] duration-700 ease-[var(--h-ease-out)]"
                       style={{
                         width: modelDone ? `${score * 100}%` : '0%',
-                        background: pos ? (CRITICAL.has(p) ? '#ff4d6d' : '#f5a623') : '#5b6474',
+                        background: pos ? (ACUTE.has(p) ? '#ff4d6d' : '#f5a623') : '#5b6474',
                       }}
                     />
-                    <span className="absolute -top-0.5 h-2.5 w-px bg-[var(--h-text-2)]/70" style={{ left: `${THRESHOLDS[p] * 100}%` }} aria-hidden="true" />
+                    <span className="absolute -top-0.5 h-2.5 w-px bg-[var(--h-text-2)]/70" style={{ left: `${SAMPLE_THRESHOLDS[p] * 100}%` }} aria-hidden="true" />
                   </div>
                 </li>
               );

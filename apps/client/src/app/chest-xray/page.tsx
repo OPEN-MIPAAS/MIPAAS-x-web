@@ -7,7 +7,7 @@ import { AgentsSection, ConsoleSection, CxrHero, ModelSection } from '@/componen
 
 export const metadata: Metadata = {
   title: 'Chest X-ray screening · MIPAAS',
-  description: 'How MIPAAS agents and the DenseNet-121 model screen a chest radiograph for 14 findings.',
+  description: 'How MIPAAS agents and the CheXpert ensemble (DenseNet-121, EfficientNetV2-S and RAD-DINO ViT-B/14) screen a chest radiograph for six findings plus support devices.',
 };
 
 export default function ChestXrayPage() {
