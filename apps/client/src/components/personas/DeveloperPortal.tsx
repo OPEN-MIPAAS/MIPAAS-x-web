@@ -78,7 +78,7 @@ export default function DeveloperPortal() {
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              href="/agents"
+              href="/chest-xray#agents"
               className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-2 shadow-xs transition-all"
             >
               <span>Agent Command Center</span>

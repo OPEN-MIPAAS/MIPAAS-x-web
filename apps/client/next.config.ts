@@ -55,10 +55,13 @@ const nextConfig: NextConfig = {
     ];
   },
   async redirects() {
-    return RETIRED_PORTALS.flatMap((source) => [
-      { source, destination: '/account', permanent: false },
-      { source: `${source}/:path*`, destination: '/account', permanent: false },
-    ]);
+    return [
+      { source: '/agents', destination: '/chest-xray#agents', permanent: false },
+      ...RETIRED_PORTALS.flatMap((source) => [
+        { source, destination: '/account', permanent: false },
+        { source: `${source}/:path*`, destination: '/account', permanent: false },
+      ]),
+    ];
   },
 };
 
