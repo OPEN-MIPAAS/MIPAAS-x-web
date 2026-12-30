@@ -11,7 +11,7 @@ data
 ml
 docs
 infra
-apps/frontend
+apps/client
 apps/desktop
 apps/agents
 apps/inference

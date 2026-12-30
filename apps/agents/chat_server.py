@@ -1,6 +1,6 @@
 """Patient-portal chat service: an LLM (Groq or xAI's Grok), with our agents reached through MCP.
 
-The browser calls it through the Next.js rewrite /api/chat/* (apps/frontend/next.config.ts), which forwards
+The browser calls it through the Next.js rewrite /api/chat/* (apps/client/next.config.ts), which forwards
 the patient's session cookie. Every request is checked against the backend's /api/v1/auth/session and must
 come from a patient account. The model may call two MCP tools, xai_cxr_report and voice_translate, and one
 local tool, my_health_record, which reads the patient's own record from the backend with their session (the

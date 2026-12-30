@@ -7,7 +7,7 @@
 │   ├── mcp/          MCP server: clinician and agents toolsets       (Node.js, TypeScript)
 │   ├── inference/    model service: the imaging models               (Python, PyTorch)
 │   ├── agents/       AI agents service and the patient chat service  (Python)
-│   ├── frontend/     web app for patients and administrators         (Next.js)
+│   ├── client/       web app for patients and administrators         (Next.js)
 │   └── desktop/      doctor's diagnostic panel                       (Tauri 2, Rust and TypeScript)
 ├── infra/
 │   ├── deploy/       production stack: nginx edge, compose file, TLS bootstrap
@@ -92,7 +92,7 @@ usual ones and `infra/deploy/.env.example` the production ones. Data paths:
 
 `FLASK_ENV` is still read when `APP_ENV` is not set, so older deployment files keep working.
 
-## Web app (`apps/frontend/src`)
+## Web app (`apps/client/src`)
 
 | Path            | Role                                                                                     |
 | --------------- | ---------------------------------------------------------------------------------------- |

@@ -1,6 +1,6 @@
 # Patient portal: UX audit, dimensions and feature plan
 
-Date: 2026-11-14. Scope: `apps/frontend` patient portal (`/patient/*`).
+Date: 2026-11-14. Scope: `apps/client` patient portal (`/patient/*`).
 
 ## Status (2026-11-14)
 

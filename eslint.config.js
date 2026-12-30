@@ -47,7 +47,7 @@ export default defineConfig(
     '**/node_modules/',
     '**/dist/',
     '**/coverage/',
-    'apps/frontend/',
+    'apps/client/',
     'apps/desktop/',
     'apps/agents/',
     'apps/inference/',
