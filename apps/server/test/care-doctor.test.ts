@@ -166,6 +166,51 @@ describe('doctor workstation', () => {
     assert.equal(summary.body.data.signed, 1);
   });
 
+  it('lists multimodal analyzers, persists model_version, and filters by modality', async () => {
+    const doctor = await verifiedDoctor(t);
+    const catalog = await doctor.client.get<{
+      analyzers: { id: string; modality: string; upload_hint: string; supports_slices: boolean }[];
+    }>('/doctor/analyzers');
+    assert.equal(catalog.status, 200);
+    const ids = catalog.body.data.analyzers.map((a) => a.id);
+    for (const expected of [
+      'chest_xray',
+      'brain_mri',
+      'lung_ct',
+      'cardiac_mri',
+      'skin_dermoscopy',
+      'diabetic_foot_thermography',
+    ]) {
+      assert.ok(ids.includes(expected), `missing analyzer ${expected}`);
+    }
+    const brain = catalog.body.data.analyzers.find((a) => a.id === 'brain_mri');
+    assert.ok(brain);
+    assert.equal(brain.modality, 'MRI');
+    assert.equal(brain.supports_slices, true);
+    assert.ok(brain.upload_hint);
+
+    const upload = await doctor.client.upload<{
+      study: {
+        id: string;
+        modality: string;
+        analyzer_id: string;
+        model_name: string;
+        model_version: string | null;
+      };
+    }>('/doctor/studies', { name: 'brain.png', blob: TINY_PNG }, { analyzer: 'brain_mri' });
+    assert.equal(upload.status, 201);
+    assert.equal(upload.body.data.study.modality, 'MRI');
+    assert.equal(upload.body.data.study.analyzer_id, 'brain_mri');
+    assert.equal(upload.body.data.study.model_version, 'v1.0.0-test');
+
+    const mriOnly = await doctor.client.get<{ studies: { id: string; modality: string }[]; total: number }>(
+      '/doctor/studies?modality=MRI',
+    );
+    assert.equal(mriOnly.status, 200);
+    assert.ok(mriOnly.body.data.studies.some((s) => s.id === upload.body.data.study.id));
+    assert.ok(mriOnly.body.data.studies.every((s) => s.modality === 'MRI'));
+  });
+
   it("keeps a doctor out of another doctor's studies", async () => {
     const owner = await verifiedDoctor(t);
     const other = await verifiedDoctor(t, 'Second Doctor');

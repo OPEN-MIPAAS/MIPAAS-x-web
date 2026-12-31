@@ -638,6 +638,20 @@ export interface FindingsPayload {
   clinical_summary?: string | null;
   recommended_actions?: string[];
   disclaimer?: string | null;
+  measurements?: {
+    key: string;
+    label: string;
+    value: number | string;
+    unit?: string | null;
+    reference_range?: string | null;
+    flag?: 'normal' | 'low' | 'high' | 'critical' | null;
+  }[];
+  structured_assessment?: {
+    system: string;
+    category: string;
+    label?: string | null;
+    notes?: string | null;
+  } | null;
 }
 
 export function findingsOf(raw: string | null): FindingsPayload | null {
@@ -659,6 +673,7 @@ export function serializeXray(study: XrayStudy, options: { detail?: boolean } = 
     primary_finding: study.primaryFinding,
     severity: study.severity,
     model_name: study.modelName,
+    model_version: study.modelVersion,
     has_preview: Boolean(study.previewPath),
     has_heatmap: Boolean(study.heatmapPath),
     analyzed_at: iso(study.analyzedAt),

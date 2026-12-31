@@ -51,9 +51,11 @@ interface Outcome {
 interface ResultColumns {
   previewPath: string | null;
   heatmapPath: string | null;
+  segmentationMaskPath: string | null;
   primaryFinding: string | null;
   severity: string | null;
   modelName: string;
+  modelVersion: string | null;
   findingsJson: string;
   analyzedAt: Date;
 }
@@ -63,6 +65,22 @@ function pendingMessage(analyzer: Analyzer): string {
     `No trained model is installed for ${analyzer.display_name} yet. ` +
     'The study is saved and can be analysed once one is available.'
   );
+}
+
+
+function deriveModelVersion(result: InferenceResult): string | null {
+  const direct = result.model_version?.trim();
+  if (direct) {
+    return direct.slice(0, 80);
+  }
+  const sep = result.model_name.lastIndexOf(' · ');
+  if (sep !== -1) {
+    const tail = result.model_name.slice(sep + 3).trim();
+    if (tail) {
+      return tail.slice(0, 80);
+    }
+  }
+  return null;
 }
 
 
@@ -79,6 +97,8 @@ function findingsPayload(result: InferenceResult): FindingsPayload {
     clinical_summary: result.clinical_summary,
     recommended_actions: result.recommended_actions,
     disclaimer: result.disclaimer,
+    ...(result.measurements.length > 0 ? { measurements: result.measurements } : {}),
+    ...(result.structured_assessment ? { structured_assessment: result.structured_assessment } : {}),
   };
 }
 
@@ -96,12 +116,14 @@ function decodePng(value: string | null): Buffer | null {
 async function storeImages(store: FileStore, row: Row, kind: string, result: InferenceResult) {
   const preview = decodePng(result.preview_png);
   const heatmap = decodePng(result.heatmap_png);
+  const mask = decodePng(result.segmentation_mask_png);
   const previewPath = preview ? await store.save(row.userId, kind, preview, '.png') : null;
   const heatmapPath =
     heatmap && !(preview && heatmap.equals(preview))
       ? await store.save(row.userId, kind, heatmap, '.png')
       : null;
-  return { previewPath, heatmapPath };
+  const segmentationMaskPath = mask ? await store.save(row.userId, kind, mask, '.png') : null;
+  return { previewPath, heatmapPath, segmentationMaskPath };
 }
 
 
@@ -130,6 +152,7 @@ async function analyse(
         primaryFinding: result.primary_finding?.slice(0, 100) ?? null,
         severity: severity && (SEVERITIES as readonly string[]).includes(severity) ? severity : null,
         modelName: result.model_name.slice(0, 100),
+        modelVersion: deriveModelVersion(result),
         findingsJson: JSON.stringify(findingsPayload(result)),
         analyzedAt: new Date(),
       },
@@ -166,9 +189,21 @@ export async function analyzePatientXray(ctx: AppContext, id: string, job: JobCo
     : { status: STATUS.failed, error: PATIENT_FAILURE };
 
   await inTransaction(ctx.database.db, ctx.log, async (session) => {
+    const patientResult = outcome.result
+      ? {
+          previewPath: outcome.result.previewPath,
+          heatmapPath: outcome.result.heatmapPath,
+          primaryFinding: outcome.result.primaryFinding,
+          severity: outcome.result.severity,
+          modelName: outcome.result.modelName,
+          modelVersion: outcome.result.modelVersion,
+          findingsJson: outcome.result.findingsJson,
+          analyzedAt: outcome.result.analyzedAt,
+        }
+      : {};
     const [updated] = await session.db
       .update(xrayStudies)
-      .set({ status: outcome.status, error: outcome.error, ...(outcome.result ?? {}) })
+      .set({ status: outcome.status, error: outcome.error, ...patientResult })
       .where(and(eq(xrayStudies.id, id), eq(xrayStudies.status, STATUS.processing)))
       .returning();
     if (!updated) {
@@ -212,7 +247,7 @@ export async function analyzeDoctorStudy(ctx: AppContext, id: string, job: JobCo
     .where(and(eq(doctorStudies.id, id), eq(doctorStudies.status, STATUS.processing)))
     .returning({ id: doctorStudies.id });
   if (outcome.result && updated.length > 0) {
-    await ctx.files.doctors.delete(row.previewPath, row.heatmapPath);
+    await ctx.files.doctors.delete(row.previewPath, row.heatmapPath, row.segmentationMaskPath);
   }
   ctx.log.info({ study_id: id, status: outcome.status }, 'doctor_study_analysed');
 }

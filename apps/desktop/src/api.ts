@@ -7,6 +7,8 @@ import { invoke } from '@tauri-apps/api/core';
 
 export type Severity = 'NORMAL' | 'MODERATE' | 'HIGH' | 'CRITICAL';
 export type Filter = 'all' | 'draft' | 'urgent' | 'signed' | 'pending' | 'failed';
+export const MODALITY_FILTERS = ['ALL', 'XRAY', 'CT', 'MRI', 'DERM', 'THERMAL'] as const;
+export type ModalityFilter = (typeof MODALITY_FILTERS)[number];
 export type StudyStatus = 'processing' | 'pending' | 'completed' | 'failed';
 
 export interface Doctor {
@@ -206,9 +208,45 @@ export interface Analyzer {
   modality: string;
   display_name: string;
   description: string;
+  upload_hint?: string;
+  supports_slices?: boolean;
   extensions: string[];
   /** False until a trained model is installed; uploads are kept as `pending` meanwhile. */
   available: boolean;
+}
+
+export interface QuantitativeMeasurement {
+  key: string;
+  label: string;
+  value: number | string;
+  unit?: string | null;
+  reference_range?: string | null;
+  flag?: 'normal' | 'low' | 'high' | 'critical' | null;
+}
+
+export interface StructuredAssessment {
+  system: string;
+  category: string;
+  label?: string | null;
+  notes?: string | null;
+}
+
+export interface PriorComparisonFinding {
+  finding: string;
+  change: 'persistent' | 'new' | 'no longer flagged' | 'not flagged';
+  current: { probability: number | null; threshold: number | null; positive: boolean } | null;
+  prior: { probability: number | null; threshold: number | null; positive: boolean } | null;
+  probability_change: number | null;
+}
+
+export interface PriorComparison {
+  study_id: string;
+  prior: { source: 'doctor_study' | 'patient_xray' | string; id: string; date: string; model_name: string | null } | null;
+  model_name?: string | null;
+  same_model?: boolean;
+  findings: PriorComparisonFinding[];
+  note: string;
+  analysed_at?: string | null;
 }
 
 export interface AnalyzeWaitingResult {
@@ -242,9 +280,11 @@ export interface Study {
   primary_finding: string | null;
   severity: Severity | null;
   model_name: string | null;
+  model_version?: string | null;
   analyzed_at: string | null;
   has_preview: boolean;
   has_heatmap: boolean;
+  has_segmentation_mask?: boolean;
   report_status: 'draft' | 'signed';
   signed_at: string | null;
   signed_by: string | null;
@@ -256,6 +296,7 @@ export interface Study {
   patient_user_id?: string | null;
   // detail only
   patient_link?: CareLink | null;
+  dicom_metadata?: Record<string, string | number> | null;
   clinical_notes?: string | null;
   impression?: string | null;
   findings?: {
@@ -264,6 +305,8 @@ export interface Study {
     clinical_summary?: string;
     recommended_actions?: string[];
     disclaimer?: string;
+    measurements?: QuantitativeMeasurement[];
+    structured_assessment?: StructuredAssessment | null;
   } | null;
 }
 
@@ -523,6 +566,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
       const q = new URLSearchParams();
       if (args.filter) q.set('filter', String(args.filter));
       if (args.query) q.set('q', String(args.query));
+      if (args.modality && args.modality !== 'ALL') q.set('modality', String(args.modality));
       const res = await fetch(`${server}/api/v1/doctor/studies?${q}`, { headers: authHeaders });
       const json = await res.json();
       return { studies: json.data?.studies || json.data || [] } as T;
@@ -792,6 +836,19 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
       return { run: json.data?.run || json.data } as T;
     }
 
+    case 'run_tool': {
+      const res = await fetch(`${server}/api/v1/doctor/tools/${args.key}/run`, {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args.params || {}),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new CommandError(json?.error?.type || json?.error?.code || 'ERROR', json?.error?.message || 'Tool failed.');
+      }
+      return json.data as T;
+    }
+
     case 'notifications': {
       const res = await fetch(`${server}/api/v1/notifications`, { headers: authHeaders });
       const json = await res.json();
@@ -849,13 +906,24 @@ export const api = {
   analyzeWaiting: () => call<AnalyzeWaitingResult>('analyze_waiting'),
 
   summary: () => call<Summary>('summary'),
-  listStudies: (filter: Filter, query?: string) => call<{ studies: Study[] }>('list_studies', { filter, query: query || null }),
+  listStudies: (filter: Filter, query?: string, modality?: ModalityFilter) =>
+    call<{ studies: Study[] }>('list_studies', {
+      filter,
+      query: query || null,
+      modality: modality && modality !== 'ALL' ? modality : null,
+    }),
   getStudy: (id: string) => call<{ study: Study }>('get_study', { id }),
   updateStudy: (id: string, patch: PatientFields & { impression?: string; patient_link_id?: string }) =>
     call<{ study: Study }>('update_study', { id, patch }),
   signStudy: (id: string) => call<{ study: Study }>('sign_study', { id }),
   deleteStudy: (id: string) => call<void>('delete_study', { id }),
-  studyImage: (id: string, kind: 'preview' | 'heatmap') => call<string>('study_image', { id, kind }),
+  studyImage: (id: string, kind: 'preview' | 'heatmap' | 'mask' | 'original') =>
+    call<string>('study_image', { id, kind }),
+  priorComparison: (studyId: string) =>
+    call<{ tool: string; result: PriorComparison }>('run_tool', {
+      key: 'prior_comparison',
+      params: { study_id: studyId },
+    }),
 
   pickStudyFile: () => call<PickedFile | null>('pick_study_file'),
   uploadStudy: (fileId: string, fields: UploadFields) => call<{ study: Study }>('upload_study', { fileId, fields }),

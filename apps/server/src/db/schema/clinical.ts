@@ -27,6 +27,7 @@ export const doctorStudies = pgTable(
     storagePath: varchar('storage_path', { length: 500 }).notNull(),
     previewPath: varchar('preview_path', { length: 500 }),
     heatmapPath: varchar('heatmap_path', { length: 500 }),
+    segmentationMaskPath: varchar('segmentation_mask_path', { length: 500 }),
     analyzerId: varchar('analyzer_id', { length: 60 }),
     modality: varchar('modality', { length: 30 }),
     /** processing, pending (no model installed), completed, failed */
@@ -35,6 +36,7 @@ export const doctorStudies = pgTable(
     primaryFinding: varchar('primary_finding', { length: 100 }),
     severity: varchar('severity', { length: 20 }),
     modelName: varchar('model_name', { length: 100 }),
+    modelVersion: varchar('model_version', { length: 80 }),
     findingsJson: text('findings_json'),
     analyzedAt: utc('analyzed_at'),
     /** A care-linked patient sees the report in their portal once it is signed. */

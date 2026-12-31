@@ -111,20 +111,58 @@ export default function NewStudy({
         </div>
       </div>
 
-      {analyzers.length > 1 && (
+      {analyzers.length > 0 && (
         <div className="card">
-          <label className="field">
-            <span>Study type</span>
-            <select className="input" value={analyzer} onChange={(e) => setAnalyzer(e.target.value)} disabled={pending}>
-              <option value="">Detect from the file</option>
-              {analyzers.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.display_name}
-                  {a.available ? '' : ' (no model installed)'}
-                </option>
-              ))}
-            </select>
-          </label>
+          <h2>Study modality &amp; analyser</h2>
+          <div className="analyzer-grid" role="radiogroup" aria-label="Study type">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={analyzer === ''}
+              className="analyzer-card"
+              disabled={pending}
+              onClick={() => setAnalyzer('')}
+            >
+              <span className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
+                <strong>Auto-detect</strong>
+                <span className="mod-badge">AUTO</span>
+              </span>
+              <span className="muted" style={{ fontSize: 12 }}>
+                Match from the uploaded file header.
+              </span>
+            </button>
+            {analyzers.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                role="radio"
+                aria-checked={analyzer === a.id}
+                className="analyzer-card"
+                disabled={pending}
+                onClick={() => setAnalyzer(a.id)}
+              >
+                <span className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
+                  <strong>{a.display_name}</strong>
+                  <span className={`mod-badge mod-${a.modality.toLowerCase()}`}>{a.modality}</span>
+                </span>
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {a.available ? 'Model ready' : 'Pending model'}
+                  {a.supports_slices ? ' · Multi-slice' : ''}
+                </span>
+              </button>
+            ))}
+          </div>
+          {chosen && (
+            <div className="modality-guidance">
+              <p style={{ margin: 0, fontWeight: 500, fontSize: 13 }}>{chosen.display_name} upload guidance</p>
+              <p className="muted" style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.45 }}>
+                {chosen.upload_hint || chosen.description}
+              </p>
+              <p className="muted" style={{ margin: '6px 0 0', fontSize: 11.5 }}>
+                Accepted formats: {chosen.extensions.map((ext) => `.${ext}`).join(', ')}
+              </p>
+            </div>
+          )}
         </div>
       )}
 

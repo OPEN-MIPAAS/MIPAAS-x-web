@@ -27,8 +27,22 @@ def test_health_is_open_and_everything_else_needs_the_key(client):
 
 
 def test_unknown_analyser_and_missing_file(client):
-    assert client.post("/v1/analyzers/brain_mri/analyze", headers=KEY).status_code == 404
+    assert client.post("/v1/analyzers/unknown_modality/analyze", headers=KEY).status_code == 404
     assert client.post("/v1/analyzers/chest_xray/analyze", headers=KEY).status_code == 400
+
+
+def test_lists_multimodal_analyzers(client):
+    response = client.get("/v1/analyzers", headers=KEY)
+    assert response.status_code == 200
+    ids = {a["id"] for a in response.get_json()["analyzers"]}
+    assert {
+        "chest_xray",
+        "brain_mri",
+        "lung_ct",
+        "cardiac_mri",
+        "skin_dermoscopy",
+        "diabetic_foot_thermography",
+    }.issubset(ids)
 
 
 def test_model_not_installed_is_503(client, monkeypatch, tmp_path):
@@ -40,6 +54,14 @@ def test_model_not_installed_is_503(client, monkeypatch, tmp_path):
         content_type="multipart/form-data",
     )
     assert response.status_code == 503
+    monkeypatch.setattr(config, "BRAIN_MRI_CHECKPOINT_PATH", tmp_path / "missing_mri.pth")
+    mri = client.post(
+        "/v1/analyzers/brain_mri/analyze",
+        headers=KEY,
+        data={"file": (io.BytesIO(b"\x89PNG\r\n\x1a\nxxxx"), "mri.png")},
+        content_type="multipart/form-data",
+    )
+    assert mri.status_code == 503
 
 
 def test_reading_shape_matches_what_the_api_stores(client, monkeypatch, tmp_path):
@@ -58,6 +80,9 @@ def test_reading_shape_matches_what_the_api_stores(client, monkeypatch, tmp_path
         "disclaimer": "Decision support.",
         "preview_image": "data:image/png;base64,AAAA",
         "heatmap_image": None,
+        "segmentation_mask_image": None,
+        "measurements": [],
+        "structured_assessment": None,
     }
     import mipaas_inference.chest_xray as chest
 
@@ -72,6 +97,7 @@ def test_reading_shape_matches_what_the_api_stores(client, monkeypatch, tmp_path
     body = response.get_json()
     assert set(body) == {
         "model_name",
+        "model_version",
         "findings",
         "primary_finding",
         "severity",
@@ -80,9 +106,13 @@ def test_reading_shape_matches_what_the_api_stores(client, monkeypatch, tmp_path
         "disclaimer",
         "preview_png",
         "heatmap_png",
+        "segmentation_mask_png",
+        "measurements",
+        "structured_assessment",
     }
     assert body["findings"][0] == {"name": "Edema", "probability": 0.5, "threshold": 0.33, "positive": True, "description": "Fluid"}
     assert body["model_name"] == "CheXpert ensemble · chexpert_ensemble.pth"
+    assert body["model_version"] == "chexpert_ensemble.pth"
 
 
 def test_unreadable_image_is_422(client, monkeypatch, tmp_path):

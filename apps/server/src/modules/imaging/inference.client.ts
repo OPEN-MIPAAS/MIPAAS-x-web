@@ -20,8 +20,25 @@ export interface InferenceFinding {
   description: string | null;
 }
 
+export interface InferenceMeasurement {
+  key: string;
+  label: string;
+  value: number | string;
+  unit?: string | null;
+  reference_range?: string | null;
+  flag?: 'normal' | 'low' | 'high' | 'critical' | null;
+}
+
+export interface StructuredAssessment {
+  system: string;
+  category: string;
+  label?: string | null;
+  notes?: string | null;
+}
+
 export interface InferenceResult {
   model_name: string;
+  model_version: string | null;
   findings: InferenceFinding[];
   primary_finding: string | null;
   severity: string | null;
@@ -30,6 +47,9 @@ export interface InferenceResult {
   disclaimer: string | null;
   preview_png: string | null;
   heatmap_png: string | null;
+  segmentation_mask_png: string | null;
+  measurements: InferenceMeasurement[];
+  structured_assessment: StructuredAssessment | null;
 }
 
 /** Why an analysis did not produce a result. */
@@ -121,6 +141,7 @@ export function createInferenceClient(
       }
       return {
         model_name: body.model_name ?? 'unknown model',
+        model_version: body.model_version ?? null,
         findings: body.findings ?? [],
         primary_finding: body.primary_finding ?? null,
         severity: body.severity ?? null,
@@ -129,6 +150,9 @@ export function createInferenceClient(
         disclaimer: body.disclaimer ?? null,
         preview_png: body.preview_png ?? null,
         heatmap_png: body.heatmap_png ?? null,
+        segmentation_mask_png: body.segmentation_mask_png ?? null,
+        measurements: body.measurements ?? [],
+        structured_assessment: body.structured_assessment ?? null,
       };
     },
   };

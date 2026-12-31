@@ -64,9 +64,11 @@ export function serializeStudy(
     primary_finding: study.primaryFinding,
     severity: study.severity,
     model_name: study.modelName,
+    model_version: study.modelVersion,
     analyzed_at: iso(study.analyzedAt),
     has_preview: Boolean(study.previewPath),
     has_heatmap: Boolean(study.heatmapPath),
+    has_segmentation_mask: Boolean(study.segmentationMaskPath),
     report_status: study.reportStatus,
     signed_at: iso(study.signedAt),
     signed_by: study.signedBy,
@@ -497,7 +499,7 @@ export async function signStudy(
 export async function deleteStudy(db: Database, study: DoctorStudy): Promise<(string | null)[]> {
   requireDraft(study, "Signed reports are kept and can't be deleted.");
   await db.delete(doctorStudies).where(eq(doctorStudies.id, study.id));
-  return [study.storagePath, study.previewPath, study.heatmapPath];
+  return [study.storagePath, study.previewPath, study.heatmapPath, study.segmentationMaskPath];
 }
 
 
@@ -513,15 +515,20 @@ export function imageRef(
       attachment: true,
     };
   }
-  if (kind === 'preview' || kind === 'heatmap') {
+  if (kind === 'preview' || kind === 'heatmap' || kind === 'mask') {
     return {
-      rel: kind === 'preview' ? study.previewPath : study.heatmapPath,
+      rel:
+        kind === 'preview'
+          ? study.previewPath
+          : kind === 'heatmap'
+            ? study.heatmapPath
+            : study.segmentationMaskPath,
       contentType: 'image/png',
       name: `study-${kind}.png`,
       attachment: false,
     };
   }
-  throw new AppError('kind must be preview, heatmap or original.', 400, 'BAD_KIND');
+  throw new AppError('kind must be preview, heatmap, mask or original.', 400, 'BAD_KIND');
 }
 
 
@@ -591,6 +598,7 @@ export async function serializeForPatient(
       clinical_notes: study.clinicalNotes,
       findings: findingsOf(study.findingsJson),
       model_name: study.modelName,
+      model_version: study.modelVersion,
     };
   });
 }

@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, CommandError, type Badge, type Dashboard, type Doctor, type Filter, type Study, type Summary } from '../api';
+import {
+  api,
+  CommandError,
+  MODALITY_FILTERS,
+  type Badge,
+  type Dashboard,
+  type Doctor,
+  type Filter,
+  type ModalityFilter,
+  type Study,
+  type Summary,
+} from '../api';
 import { SEVERITY, demographics, fmtWhen, pathologyName, patientLabel } from '../format';
 import NewStudy from './NewStudy';
 import StudyView from './StudyView';
@@ -53,6 +64,7 @@ export default function Workspace({ doctor, onSignedOut }: { doctor: Doctor; onS
   const [badge, setBadge] = useState<Badge>({ notifications: 0, messages: 0 });
   const [dash, setDash] = useState<Dashboard | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
+  const [modality, setModality] = useState<ModalityFilter>('ALL');
   const [query, setQuery] = useState('');
   const [studies, setStudies] = useState<Study[] | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -74,14 +86,14 @@ export default function Workspace({ doctor, onSignedOut }: { doctor: Doctor; onS
 
   const refresh = useCallback(async () => {
     try {
-      const [list, sum] = await Promise.all([api.listStudies(filter, query), api.summary()]);
+      const [list, sum] = await Promise.all([api.listStudies(filter, query, modality), api.summary()]);
       setStudies(list.studies);
       setSummary(sum);
       setListError(null);
     } catch (err) {
       setListError(handle(err));
     }
-  }, [filter, query, handle]);
+  }, [filter, query, modality, handle]);
 
   useEffect(() => {
     const t = window.setTimeout(() => void refresh(), query ? 250 : 0);
@@ -252,6 +264,23 @@ export default function Workspace({ doctor, onSignedOut }: { doctor: Doctor; onS
                 </button>
               ))}
             </div>
+            <div className="modality-pills" role="group" aria-label="Filter by modality">
+              {MODALITY_FILTERS.map((m) => {
+                const count = m === 'ALL' ? summary?.total : summary?.by_modality[m] ?? 0;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    className="mod-pill"
+                    aria-pressed={modality === m}
+                    onClick={() => setModality(m)}
+                  >
+                    {m}
+                    {summary && count ? <span className="count tnum">{count}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
             <label className="row" style={{ position: 'relative' }}>
               <span className="sr-only">Search patient, ID or file</span>
               <span style={{ position: 'absolute', left: 10, color: 'var(--muted)', display: 'flex' }}>
@@ -272,7 +301,7 @@ export default function Workspace({ doctor, onSignedOut }: { doctor: Doctor; onS
             ) : studies == null ? (
               <p className="empty">Loading…</p>
             ) : studies.length === 0 ? (
-              <p className="empty">{query || filter !== 'all' ? 'No studies match.' : 'No studies yet. Upload a study to start.'}</p>
+              <p className="empty">{query || filter !== 'all' || modality !== 'ALL' ? 'No studies match.' : 'No studies yet. Upload a study to start.'}</p>
             ) : (
               studies.map((s) => (
                 <button
@@ -285,8 +314,9 @@ export default function Workspace({ doctor, onSignedOut }: { doctor: Doctor; onS
                     <SeverityDot severity={s.severity} />
                   </span>
                   <span style={{ minWidth: 0 }}>
-                    <span className="wl-title truncate" style={{ display: 'block' }}>
-                      {patientLabel(s)}
+                    <span className="wl-title truncate" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className="truncate">{patientLabel(s)}</span>
+                      {s.modality && <span className={`mod-badge mod-${s.modality.toLowerCase()}`}>{s.modality}</span>}
                     </span>
                     <span className="wl-sub truncate" style={{ display: 'block' }}>
                       {[demographics(s), STATUS_LABEL[s.status] ?? (s.primary_finding ? pathologyName(s.primary_finding) : null)]

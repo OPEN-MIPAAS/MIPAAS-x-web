@@ -176,6 +176,7 @@ export const xrayStudies = pgTable(
     primaryFinding: varchar('primary_finding', { length: 100 }),
     severity: varchar('severity', { length: 20 }),
     modelName: varchar('model_name', { length: 100 }),
+    modelVersion: varchar('model_version', { length: 80 }),
     findingsJson: text('findings_json'),
     analyzedAt: utc('analyzed_at'),
   },

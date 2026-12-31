@@ -61,3 +61,59 @@ export function dicomDemographics(blob: Buffer): DicomDemographics {
   }
   return out;
 }
+
+
+export type DicomMetadata = Record<string, string | number>;
+
+const METADATA_TAGS: readonly [string, string][] = [
+  ['x00080060', 'Modality'],
+  ['x00080020', 'StudyDate'],
+  ['x00081030', 'StudyDescription'],
+  ['x0008103e', 'SeriesDescription'],
+  ['x00080070', 'Manufacturer'],
+  ['x00180015', 'BodyPartExamined'],
+  ['x00180050', 'SliceThickness'],
+  ['x00280030', 'PixelSpacing'],
+  ['x00280004', 'PhotometricInterpretation'],
+  ['x00280008', 'NumberOfFrames'],
+  ['x00281050', 'WindowCenter'],
+  ['x00281051', 'WindowWidth'],
+  ['x00101010', 'PatientAge'],
+  ['x00100040', 'PatientSex'],
+];
+
+/** Read non-identifying technical DICOM header tags for the metadata inspector. */
+export function dicomMetadata(blob: Buffer): DicomMetadata {
+  let dataSet: ReturnType<typeof dicomParser.parseDicom>;
+  try {
+    dataSet = dicomParser.parseDicom(new Uint8Array(blob), { untilTag: 'x7fe00010' });
+  } catch {
+    return {};
+  }
+  const out: DicomMetadata = {};
+  for (const [id, label] of METADATA_TAGS) {
+    try {
+      const value = dataSet.string(id)?.trim();
+      if (value) {
+        out[label] = value.slice(0, 120);
+      }
+    } catch {
+      // Missing or non-string tag; omit cleanly.
+    }
+  }
+  for (const [id, label] of [
+    ['x00280010', 'Rows'],
+    ['x00280011', 'Columns'],
+    ['x00280100', 'BitsAllocated'],
+  ] as const) {
+    try {
+      const value = dataSet.uint16(id);
+      if (value !== undefined) {
+        out[label] = value;
+      }
+    } catch {
+      // Missing uint16 tag; omit cleanly.
+    }
+  }
+  return out;
+}

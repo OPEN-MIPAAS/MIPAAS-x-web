@@ -229,16 +229,26 @@ pub async fn list_studies(
     state: State<'_, AppState>,
     filter: String,
     query: Option<String>,
+    modality: Option<String>,
 ) -> AppResult<Value> {
     let filter = match filter.as_str() {
         "all" | "draft" | "signed" | "urgent" | "pending" | "failed" => filter,
         _ => return Err(AppError::Invalid("Unknown filter.".into())),
+    };
+    let modality = match modality.as_deref().map(|m| m.trim().to_ascii_uppercase()) {
+        None => None,
+        Some(m) if m.is_empty() || m == "ALL" => None,
+        Some(m) if matches!(m.as_str(), "XRAY" | "CT" | "MRI" | "DERM" | "THERMAL") => Some(m),
+        Some(_) => return Err(AppError::Invalid("Unknown modality filter.".into())),
     };
     let (server, token) = auth(&state)?;
     // Build the query string before awaiting (the serializer isn't Send).
     let qs = {
         let mut ser = url::form_urlencoded::Serializer::new(String::new());
         ser.append_pair("filter", &filter);
+        if let Some(m) = modality {
+            ser.append_pair("modality", &m);
+        }
         if let Some(q) = query
             .map(|q| q.trim().chars().take(100).collect::<String>())
             .filter(|q| !q.is_empty())
@@ -372,7 +382,7 @@ pub async fn study_image(
     kind: String,
 ) -> AppResult<String> {
     let kind = match kind.as_str() {
-        "preview" | "heatmap" => kind,
+        "preview" | "heatmap" | "mask" | "original" => kind,
         _ => return Err(AppError::Invalid("Unknown image kind.".into())),
     };
     let (server, token) = auth(&state)?;
@@ -385,13 +395,19 @@ pub async fn study_image(
         )
         .await;
     let (ctype, bytes) = on_err(&state, r)?;
-    if ctype != "image/png" {
+    if kind != "original" && ctype != "image/png" {
         return Err(AppError::Server(
             "Unexpected image format from server.".into(),
         ));
     }
+    let mime = if ctype.is_empty() {
+        "application/octet-stream".to_string()
+    } else {
+        ctype
+    };
     Ok(format!(
-        "data:image/png;base64,{}",
+        "data:{};base64,{}",
+        mime,
         base64::engine::general_purpose::STANDARD.encode(bytes)
     ))
 }
