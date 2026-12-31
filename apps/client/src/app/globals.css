@@ -6,7 +6,7 @@
 
 /* Marketing design tokens (used via bg-ink, text-brand-600, font-display, ...) */
 @theme {
-  --font-display: var(--font-geist-sans), 'Inter', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-geist-sans), var(--font-inter), var(--font-noto-devanagari), var(--font-noto-bengali), var(--font-noto-tamil), var(--font-noto-telugu), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-ink: #0B1220;
@@ -132,7 +132,7 @@ html {
 }
 
 body {
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   background-color: #f8fafc;
   color: #0f172a;
   overflow-x: hidden;
@@ -355,7 +355,7 @@ body {
 
 /* Stats counter */
 .stat-number {
-  font-family: 'Josefin Sans', sans-serif;
+  font-family: var(--font-josefin-sans), ui-sans-serif, system-ui, sans-serif;
   font-weight: 700;
 }
 
