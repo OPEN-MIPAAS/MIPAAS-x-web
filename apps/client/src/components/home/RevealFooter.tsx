@@ -165,10 +165,10 @@ export default function RevealFooter() {
 
           <div className="mt-8 flex flex-col gap-3 text-[15px] text-[var(--h-ink-muted)] sm:flex-row sm:items-center sm:justify-between">
             <div className="flex gap-6">
-              <Link href="#" className="hover:text-[var(--h-ink)]">
+              <Link href="/privacy" className="hover:text-[var(--h-ink)]">
                 Privacy Policy
               </Link>
-              <Link href="#" className="hover:text-[var(--h-ink)]">
+              <Link href="/terms" className="hover:text-[var(--h-ink)]">
                 Terms of Use
               </Link>
             </div>

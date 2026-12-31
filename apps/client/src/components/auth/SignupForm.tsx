@@ -216,7 +216,16 @@ export default function SignupForm() {
         />
       </div>
 
-      <p className="mt-6 text-[13px] leading-[19px] text-[var(--h-muted)]">{t('auth.consent')}</p>
+      <p className="mt-6 text-[13px] leading-[19px] text-[var(--h-muted)]">
+        {t('auth.consent')}{' '}
+        <Link href="/privacy" className="text-[var(--h-text-2)] underline underline-offset-4 hover:text-[var(--h-text)]">
+          Privacy Policy
+        </Link>
+        {' · '}
+        <Link href="/terms" className="text-[var(--h-text-2)] underline underline-offset-4 hover:text-[var(--h-text)]">
+          Terms of Use
+        </Link>
+      </p>
 
       <div className="mt-8">
         <SubmitButton pending={pending}>{pending ? t('auth.creating') : t('auth.create')}</SubmitButton>
