@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, type Doctor, type PatientFields, type Study } from '../api';
 import { SEVERITY, bytes, demographics, fmtDate, fmtDateTime, pathologyName, patientLabel, pct } from '../format';
 import { buildReportHtml } from '../report';
-import Viewer from './Viewer';
+import Viewer, { type PriorViewState } from './Viewer';
 import { DraftAssist, SharePatient } from './care/ReportAssist';
 import { Icon, Modal, SeverityIcon, SeverityPill, Spinner } from './ui';
 
@@ -44,7 +44,12 @@ export default function StudyView({
 }) {
   const [study, setStudy] = useState<Study | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [images, setImages] = useState<{ preview: string | null; heatmap: string | null }>({ preview: null, heatmap: null });
+  const [images, setImages] = useState<{ preview: string | null; heatmap: string | null; mask: string | null }>({
+    preview: null,
+    heatmap: null,
+    mask: null,
+  });
+  const [prior, setPrior] = useState<PriorViewState>({ open: false, loading: false, error: null, data: null, image: null });
   const [edits, setEdits] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<null | Busy>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,15 +62,36 @@ export default function StudyView({
       const { study: s } = await api.getStudy(id);
       setStudy(s);
       setLoadError(null);
-      const [preview, heatmap] = await Promise.all([
+      const [preview, heatmap, mask] = await Promise.all([
         s.has_preview ? api.studyImage(id, 'preview').catch(() => null) : null,
         s.has_heatmap ? api.studyImage(id, 'heatmap').catch(() => null) : null,
+        s.has_segmentation_mask ? api.studyImage(id, 'mask').catch(() => null) : null,
       ]);
-      setImages({ preview, heatmap });
+      setImages({ preview, heatmap, mask });
     } catch (err) {
       setLoadError(onError(err));
     }
   }, [id, onError]);
+
+  async function togglePrior() {
+    if (prior.open) {
+      setPrior((p) => ({ ...p, open: false }));
+      return;
+    }
+    setPrior({ open: true, loading: true, error: null, data: null, image: null });
+    try {
+      const { result } = await api.priorComparison(id);
+      let image: string | null = null;
+      if (result.prior?.source === 'doctor_study') {
+        image = await api.studyImage(result.prior.id, 'preview').catch(() => null);
+      } else if (result.prior?.source === 'patient_xray' && study?.patient_link?.id) {
+        image = await api.patientXrayImage(study.patient_link.id, result.prior.id, 'preview').catch(() => null);
+      }
+      setPrior({ open: true, loading: false, error: null, data: result, image });
+    } catch (err) {
+      setPrior({ open: true, loading: false, error: onError(err), data: null, image: null });
+    }
+  }
 
   useEffect(() => {
     void load();
@@ -153,7 +179,11 @@ export default function StudyView({
             disabled={busy !== null}
             onClick={() =>
               run('export', async () => {
-                const html = buildReportHtml(study, doctor, { preview: images.preview ?? undefined, heatmap: images.heatmap ?? undefined });
+                const html = buildReportHtml(study, doctor, {
+                  preview: images.preview ?? undefined,
+                  heatmap: images.heatmap ?? undefined,
+                  mask: images.mask ?? undefined,
+                });
                 const path = await api.saveReport(`${study.modality || 'Study'} ${study.patient_ref || study.patient_name || study.id.slice(0, 8)}`, html);
                 if (path) toast('Report saved');
               })
@@ -179,7 +209,15 @@ export default function StudyView({
         {/* left: image */}
         <div className="stack" style={{ gap: 12 }}>
           {study.status === 'completed' ? (
-            <Viewer preview={images.preview} heatmap={images.heatmap} />
+            <Viewer
+              preview={images.preview}
+              heatmap={images.heatmap}
+              mask={images.mask}
+              modality={study.modality}
+              dicomMetadata={study.dicom_metadata}
+              priorState={prior}
+              onTogglePrior={() => void togglePrior()}
+            />
           ) : (
             <div className="card">
               <h2>{STATUS_COPY[study.status].title}</h2>
@@ -249,6 +287,60 @@ export default function StudyView({
                   </div>
                 ))}
               </div>
+              {findings.structured_assessment && (
+                <div style={{ marginTop: 16 }}>
+                  <p className="label" style={{ marginBottom: 8 }}>
+                    Structured assessment
+                  </p>
+                  <div className="row wrap" style={{ gap: 8 }}>
+                    <span className="assess-chip">
+                      {findings.structured_assessment.system}: {findings.structured_assessment.category}
+                    </span>
+                    {findings.structured_assessment.label && (
+                      <span style={{ color: 'var(--text-2)', fontSize: 13 }}>{findings.structured_assessment.label}</span>
+                    )}
+                  </div>
+                  {findings.structured_assessment.notes && (
+                    <p className="muted selectable" style={{ fontSize: 12.5, margin: '6px 0 0' }}>
+                      {findings.structured_assessment.notes}
+                    </p>
+                  )}
+                </div>
+              )}
+              {findings.measurements && findings.measurements.length > 0 && (
+                <div style={{ marginTop: 16 }}>
+                  <p className="label" style={{ marginBottom: 8 }}>
+                    Quantitative measurements
+                  </p>
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Metric</th>
+                          <th>Value</th>
+                          <th>Reference</th>
+                          <th>Flag</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {findings.measurements.map((m) => (
+                          <tr key={m.key}>
+                            <td>{m.label}</td>
+                            <td className="tnum">
+                              {m.value}
+                              {m.unit ? ` ${m.unit}` : ''}
+                            </td>
+                            <td className="muted">{m.reference_range || '—'}</td>
+                            <td>
+                              {m.flag ? <span className={`flag-badge flag-${m.flag}`}>{m.flag}</span> : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
               {findings.recommended_actions && findings.recommended_actions.length > 0 && (
                 <>
                   <p className="label" style={{ marginTop: 18 }}>
@@ -262,7 +354,8 @@ export default function StudyView({
                 </>
               )}
               <p className="muted" style={{ fontSize: 11.5, marginTop: 14, marginBottom: 0 }}>
-                {study.model_name} · analysed {fmtDateTime(study.analyzed_at)}
+                {[study.model_name, study.model_version ? `version ${study.model_version}` : null].filter(Boolean).join(' · ')} · analysed{' '}
+                {fmtDateTime(study.analyzed_at)}
               </p>
             </section>
           )}
@@ -337,6 +430,48 @@ export default function StudyView({
                       setAiDraft({ runId, text });
                     }}
                   />
+                )}
+                {(findings?.structured_assessment || (findings?.measurements && findings.measurements.length > 0)) && (
+                  <div className="row wrap" style={{ justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: 'var(--s2)', border: '1px solid var(--hair)' }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
+                      {findings.structured_assessment && (
+                        <div>
+                          <strong>{findings.structured_assessment.system}:</strong> {findings.structured_assessment.category}
+                          {findings.structured_assessment.label ? ` — ${findings.structured_assessment.label}` : ''}
+                        </div>
+                      )}
+                      {findings.measurements && findings.measurements.length > 0 && (
+                        <div className="muted" style={{ marginTop: findings.structured_assessment ? 4 : 0 }}>
+                          {findings.measurements.map((m) => `${m.label}: ${m.value}${m.unit ? ` ${m.unit}` : ''}`).join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        const lines: string[] = [];
+                        if (findings.structured_assessment) {
+                          const sa = findings.structured_assessment;
+                          lines.push(`${sa.system}: ${sa.category}${sa.label ? ` (${sa.label})` : ''}`);
+                          if (sa.notes) lines.push(sa.notes);
+                        }
+                        if (findings.measurements && findings.measurements.length > 0) {
+                          lines.push('Quantitative measurements:');
+                          for (const m of findings.measurements) {
+                            const ref = m.reference_range ? ` (ref ${m.reference_range})` : '';
+                            lines.push(`- ${m.label}: ${m.value}${m.unit ? ` ${m.unit}` : ''}${ref}`);
+                          }
+                        }
+                        const snippet = lines.join('\n');
+                        const mine = draft.impression.trim();
+                        setEdits({ ...draft, impression: mine ? `${mine}\n\n${snippet}` : snippet });
+                      }}
+                    >
+                      Insert metrics
+                    </button>
+                  </div>
                 )}
                 <label className="field">
                   <span>

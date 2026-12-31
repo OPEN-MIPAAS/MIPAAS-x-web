@@ -52,6 +52,7 @@ import * as care from '../care/care.service.ts';
 import { findTool, toolCatalog } from '../clinical-tools/registry.ts';
 import { describeAnalyzers } from '../imaging/analyzers.ts';
 import { queueAnalysis } from '../imaging/analysis.service.ts';
+import { dicomMetadata } from '../imaging/dicom.ts';
 import { unreadCount } from '../notifications/notify.service.ts';
 import * as panel from './panel.service.ts';
 
@@ -272,6 +273,12 @@ export function doctorRoutes(ctx: AppContext) {
         const out: Record<string, unknown> = panel.serializeStudy(study, await ctx.inference.availability(), {
           detail: true,
         });
+        if (study.contentType === 'application/dicom') {
+          const blob = await ctx.files.doctors.read(study.storagePath);
+          out.dicom_metadata = blob ? dicomMetadata(blob) : null;
+        } else {
+          out.dicom_metadata = null;
+        }
         if (study.patientUserId) {
           const link = await care.activeLinkBetween(session.db, study.patientUserId, uid);
           out.patient_link = link ? await care.serializeLink(session.db, link, 'doctor') : null;

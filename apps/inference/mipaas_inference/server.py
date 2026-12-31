@@ -41,13 +41,56 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = config.MAX_BYTES + 64 * 1024
 
 LOOPBACK = {"127.0.0.1", "::1"}
-ANALYZERS = {"chest_xray": "XRAY"}
+ANALYZERS: dict[str, dict[str, str]] = {
+    "chest_xray": {
+        "modality": "XRAY",
+        "display_name": "Chest X-ray",
+        "checkpoint_attr": "CXR_CHECKPOINT_PATH",
+    },
+    "brain_mri": {
+        "modality": "MRI",
+        "display_name": "Brain MRI",
+        "checkpoint_attr": "BRAIN_MRI_CHECKPOINT_PATH",
+    },
+    "lung_ct": {
+        "modality": "CT",
+        "display_name": "Lung CT",
+        "checkpoint_attr": "LUNG_CT_CHECKPOINT_PATH",
+    },
+    "cardiac_mri": {
+        "modality": "MRI",
+        "display_name": "Cardiac MRI",
+        "checkpoint_attr": "CARDIAC_MRI_CHECKPOINT_PATH",
+    },
+    "skin_dermoscopy": {
+        "modality": "DERM",
+        "display_name": "Skin Dermoscopy",
+        "checkpoint_attr": "SKIN_DERM_CHECKPOINT_PATH",
+    },
+    "diabetic_foot_thermography": {
+        "modality": "THERMAL",
+        "display_name": "Diabetic Foot Thermography",
+        "checkpoint_attr": "FOOT_THERM_CHECKPOINT_PATH",
+    },
+}
+
+
+def analyzer_available(analyzer_id: str) -> bool:
+    """Whether the analyser's checkpoint is present and runtime deps are installed (nothing is loaded)."""
+    meta = ANALYZERS.get(analyzer_id)
+    if meta is None:
+        return False
+    path = getattr(config, meta["checkpoint_attr"])
+    if not (path.is_file() and path.stat().st_size >= 1000):
+        return False
+    if analyzer_id == "chest_xray":
+        return importlib.util.find_spec("timm") is not None
+    return False
 
 
 def chest_xray_available() -> bool:
-    """The checkpoint is present and the architectures' library is installed (nothing is loaded)."""
-    path = config.CXR_CHECKPOINT_PATH
-    return path.is_file() and path.stat().st_size >= 1000 and importlib.util.find_spec("timm") is not None
+    """Backwards-compatible check for the chest X-ray ensemble checkpoint."""
+    return analyzer_available("chest_xray")
 
 
 @app.before_request
@@ -77,13 +120,21 @@ def _too_large(_error):
 
 @app.get("/health")
 def health():
-    return jsonify(status="ok", models={"chest_xray": chest_xray_available()})
+    return jsonify(status="ok", models={aid: analyzer_available(aid) for aid in ANALYZERS})
 
 
 @app.get("/v1/analyzers")
 def analyzers():
     return jsonify(
-        analyzers=[{"id": "chest_xray", "modality": "XRAY", "available": chest_xray_available()}],
+        analyzers=[
+            {
+                "id": aid,
+                "modality": meta["modality"],
+                "display_name": meta["display_name"],
+                "available": analyzer_available(aid),
+            }
+            for aid, meta in ANALYZERS.items()
+        ],
     )
 
 
@@ -91,6 +142,7 @@ def _reading(report: dict[str, Any]) -> dict[str, Any]:
     """The reading in the shape the API stores (apps/server/src/modules/imaging/inference.client.ts)."""
     return {
         "model_name": " · ".join(x for x in (report.get("model_architecture"), report.get("model_version")) if x),
+        "model_version": report.get("model_version"),
         "findings": [
             {
                 "name": p.get("name"),
@@ -108,12 +160,16 @@ def _reading(report: dict[str, Any]) -> dict[str, Any]:
         "disclaimer": report.get("disclaimer"),
         "preview_png": report.get("preview_image"),
         "heatmap_png": report.get("heatmap_image"),
+        "segmentation_mask_png": report.get("segmentation_mask_image"),
+        "measurements": report.get("measurements") or [],
+        "structured_assessment": report.get("structured_assessment"),
     }
 
 
 @app.post("/v1/analyzers/<analyzer_id>/analyze")
 def analyze(analyzer_id: str):
-    if analyzer_id not in ANALYZERS:
+    meta = ANALYZERS.get(analyzer_id)
+    if meta is None:
         return jsonify(error=f"unknown analyser '{analyzer_id}'"), 404
     upload = request.files.get("file")
     if upload is None:
@@ -121,8 +177,14 @@ def analyze(analyzer_id: str):
     blob = upload.read(config.MAX_BYTES + 1)
     if len(blob) > config.MAX_BYTES:
         return jsonify(error="The file is too large."), 413
-    if not chest_xray_available():
-        return jsonify(error=f"The chest X-ray model is not installed ({config.CXR_CHECKPOINT_PATH.name})."), 503
+    checkpoint_path = getattr(config, meta["checkpoint_attr"])
+    if not analyzer_available(analyzer_id):
+        return (
+            jsonify(
+                error=f"The {meta['display_name']} model is not installed ({checkpoint_path.name}).",
+            ),
+            503,
+        )
 
     from .chest_xray import analyze_dicom_image  # torch loads on the first reading only
 
@@ -132,7 +194,7 @@ def analyze(analyzer_id: str):
         return jsonify(error=str(exc)), 422
     except RuntimeError as exc:
         logger.warning("model_unavailable error=%s", exc)
-        return jsonify(error="The chest X-ray model could not be loaded."), 503
+        return jsonify(error=f"The {meta['display_name']} model could not be loaded."), 503
     logger.info("analysed analyzer=%s severity=%s", analyzer_id, report.get("severity"))
     return jsonify(_reading(report))
 

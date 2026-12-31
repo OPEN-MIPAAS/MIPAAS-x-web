@@ -40,6 +40,7 @@ export interface TestApp {
 export function inferenceResult(overrides: Partial<InferenceResult> = {}): InferenceResult {
   return {
     model_name: 'CheXpert ensemble (test)',
+    model_version: 'v1.0.0-test',
     findings: [
       {
         name: 'Consolidation',
@@ -63,6 +64,9 @@ export function inferenceResult(overrides: Partial<InferenceResult> = {}): Infer
     disclaimer: 'Decision support, not a diagnosis.',
     preview_png: `data:image/png;base64,${TINY_PNG.toString('base64')}`,
     heatmap_png: null,
+    segmentation_mask_png: null,
+    measurements: [],
+    structured_assessment: null,
     ...overrides,
   };
 }

@@ -96,6 +96,7 @@ pub fn run() {
             care::run_agent,
             care::agent_run,
             care::review_agent_run,
+            care::run_tool,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the MIPAAS diagnostic panel");

@@ -420,6 +420,29 @@ pub async fn review_agent_run(
     .await
 }
 
+/// Runs a doctor-side clinical tool (currently `prior_comparison`).
+#[tauri::command]
+pub async fn run_tool(state: State<'_, AppState>, key: String, params: Value) -> AppResult<Value> {
+    let clean = match key.as_str() {
+        "prior_comparison" => {
+            let study_id = params
+                .get("study_id")
+                .and_then(Value::as_str)
+                .filter(|v| !v.is_empty())
+                .ok_or_else(|| AppError::Invalid("Choose a study.".into()))?;
+            json!({ "study_id": valid_id(study_id)? })
+        }
+        _ => return Err(AppError::Invalid("Unknown tool.".into())),
+    };
+    call(
+        &state,
+        Method::POST,
+        &format!("doctor/tools/{key}/run"),
+        Some(&clean),
+    )
+    .await
+}
+
 // ----------------------------------------------------------------- notifications
 
 #[tauri::command]
