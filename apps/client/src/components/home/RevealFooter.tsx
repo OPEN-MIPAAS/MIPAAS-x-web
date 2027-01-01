@@ -9,7 +9,7 @@ const EXPLORE = [
   { label: 'Chest X-ray', href: '/chest-xray' },
   { label: 'Platform', href: '/#platform' },
   { label: 'How it works', href: '/#how-it-works' },
-  { label: 'Agents', href: '/agents' },
+  { label: 'Agents', href: '/chest-xray#agents' },
   { label: 'Developers', href: '/developer' },
 ];
 
@@ -47,7 +47,7 @@ export default function RevealFooter() {
     ? [
         { label: 'Your account', href: '/account' },
         { label: 'Doctor workstation', href: '/doctor' },
-        { label: 'Agents console', href: '/agents' },
+        { label: 'Agents console', href: '/chest-xray#agents' },
       ]
     : [
         { label: 'Create an account', href: '/signup' },

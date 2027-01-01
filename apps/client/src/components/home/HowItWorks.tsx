@@ -109,7 +109,7 @@ export default function HowItWorks() {
               <Caption lead="Read loop" className="!text-[clamp(20px,1.7vw,24px)] !leading-[1.3]">
                 AI detects and explains, a clinician reviews and signs, and every step is recorded.
               </Caption>
-              <PillLink href="/agents" arrow className={cx('shrink-0')}>
+              <PillLink href="/chest-xray#agents" arrow className={cx('shrink-0')}>
                 Learn more
               </PillLink>
             </div>
