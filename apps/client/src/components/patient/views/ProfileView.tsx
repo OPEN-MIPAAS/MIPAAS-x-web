@@ -182,7 +182,14 @@ function HealthDetails() {
             </Alert>
           )}
           {edits && (
-            <Button type="button" variant="ghost" onClick={() => setEdits(null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setEdits(null);
+                setFormError(null);
+              }}
+            >
               {t('common.cancel')}
             </Button>
           )}
@@ -205,8 +212,20 @@ export default function ProfileView() {
   const raw = params.get('tab');
   const tab: Tab = TABS.includes(raw as Tab) ? (raw as Tab) : 'details';
   const [sessionsVersion, setSessionsVersion] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
 
   const go = useCallback((next: string) => router.replace(next === 'details' ? pathname : `${pathname}?tab=${next}`, { scroll: false }), [router, pathname]);
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      router.replace('/');
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -276,12 +295,10 @@ export default function ProfileView() {
       <Button
         variant="ghost"
         className="w-fit text-muted-foreground md:hidden"
-        onClick={async () => {
-          await signOut();
-          router.replace('/');
-        }}
+        disabled={signingOut}
+        onClick={handleSignOut}
       >
-        <LogOutIcon data-icon="inline-start" aria-hidden="true" />
+        {signingOut ? <Spinner data-icon="inline-start" /> : <LogOutIcon data-icon="inline-start" aria-hidden="true" />}
         {t('common.signOut')}
       </Button>
     </div>
