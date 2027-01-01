@@ -12,6 +12,7 @@
     "apps/mcp"
   ],
   "scripts": {
+    "dev:stack": "node tools/dev-stack.js",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint --max-warnings=0 apps/server apps/mcp tools",

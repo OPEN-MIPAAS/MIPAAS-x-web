@@ -107,6 +107,29 @@
 - **Docker** (for PostgreSQL 16 and Redis 7)
 - **Rust toolchain** (optional, required only to run/build the native Tauri desktop shell in `apps/desktop`)
 
+### Unified development startup
+
+After installing the Node workspaces, client and desktop dependencies, and the Python
+requirements/virtual environments described below, run from the repository root:
+
+```bash
+npm run dev:stack
+npm run dev:stack -- --mailpit
+npm run dev:stack -- --native-desktop
+npm run dev:stack -- --dry-run
+```
+
+The runner starts the development data services, applies migrations, starts the API, worker,
+inference, agents, chat, web client and browser-mode desktop, and waits for their health/readiness.
+Ctrl+C stops its process trees and Docker services it started, preserving existing containers and
+volumes. Use `--native-desktop` only with the Rust/Tauri prerequisites installed.
+Optional Mailpit catches development email at http://127.0.0.1:8025; it does not send external mail.
+Python executables can be selected with `MIPAAS_INFERENCE_PYTHON`, `MIPAAS_AGENTS_PYTHON`,
+and `MIPAAS_CHAT_PYTHON` (the usual chat environment is `.venv-mcp`).
+Default ports are API 8080, agents 8100, chat 8200, inference 8300, client 3000 and desktop 1420.
+The runner uses local development configuration only; it is not a production deployment tool.
+Model weights and LLM keys are required only to test the corresponding live AI features.
+
 ### 1. Start PostgreSQL and Redis
 
 ```bash

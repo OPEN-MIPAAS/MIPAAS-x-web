@@ -53,5 +53,14 @@ services:
     environment:
       ADMINER_DEFAULT_SERVER: postgres
 
+  # Optional local SMTP catcher (no external mail delivery).
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: ['mailpit']
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+
 volumes:
   postgres_central_data:
