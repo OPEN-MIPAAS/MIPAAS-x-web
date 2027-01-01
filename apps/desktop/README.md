@@ -26,8 +26,8 @@ npm run app                             # = tauri dev; first build compiles the 
 npm run bundle                          # = tauri build -> .msi / .exe installers in src-tauri/target/release/bundle
 ```
 
-If the backend runs elsewhere (e.g. port 8091), change the address on the sign-in screen, or start the
-app with `MIPAAS_SERVER_URL=http://127.0.0.1:8091`. The address is saved in
+The default backend port is 8080. For a custom address, change it on the sign-in screen or set
+`MIPAAS_SERVER_URL` for the native app and `VITE_MIPAAS_SERVER_URL` for browser mode. The address is saved in
 `%APPDATA%\health.mipaas.diagnostic\config.json`.
 
 ## Study lifecycle

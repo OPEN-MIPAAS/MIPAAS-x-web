@@ -4,6 +4,8 @@
  * which holds the session token and talks to the MIPAAS backend.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { CommandError, checkedFetch, fetchJson } from './http';
+export { CommandError } from './http';
 
 export type Severity = 'NORMAL' | 'MODERATE' | 'HIGH' | 'CRITICAL';
 export type Filter = 'all' | 'draft' | 'urgent' | 'signed' | 'pending' | 'failed';
@@ -373,15 +375,6 @@ export interface ReportDraft {
   notice: string;
 }
 
-export class CommandError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
 const isTauri =
   typeof window !== 'undefined' &&
   Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
@@ -390,9 +383,10 @@ let browserToken = typeof window !== 'undefined' ? localStorage.getItem('mipaas_
 let browserUser = typeof window !== 'undefined' && localStorage.getItem('mipaas_desktop_user')
   ? JSON.parse(localStorage.getItem('mipaas_desktop_user')!)
   : null;
+const defaultServer = (import.meta.env.VITE_MIPAAS_SERVER_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
 let browserServerUrl = typeof window !== 'undefined'
-  ? localStorage.getItem('mipaas_server_url') || 'http://127.0.0.1:9000'
-  : 'http://127.0.0.1:9000';
+  ? localStorage.getItem('mipaas_server_url') || defaultServer
+  : defaultServer;
 const pickedFilesMap = new Map<string, File>();
 
 async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -400,7 +394,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
   const useViteProxy =
     typeof window !== 'undefined' &&
     window.location.port === '1420' &&
-    (configuredServer === 'http://127.0.0.1:9000' || configuredServer === 'http://localhost:9000');
+    (configuredServer === defaultServer || configuredServer === defaultServer.replace('127.0.0.1', 'localhost'));
   const server = useViteProxy ? '' : configuredServer;
   const authHeaders: Record<string, string> = browserToken
     ? { Authorization: `Bearer ${browserToken}` }
@@ -409,7 +403,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
   switch (cmd) {
     case 'server_status': {
       try {
-        const res = await fetch(`${server}/api/v1/health`, { headers: { Accept: 'application/json' } });
+        const res = await checkedFetch(`${server}/api/v1/health`, { headers: { Accept: 'application/json' } });
         const data = await res.json();
         return {
           server_url: configuredServer,
@@ -426,7 +420,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
     }
 
     case 'set_server_url': {
-      const url = (args.url as string) || 'http://127.0.0.1:9000';
+      const url = (args.url as string) || defaultServer;
       browserServerUrl = url.trim().replace(/\/+$/, '');
       if (typeof window !== 'undefined') {
         localStorage.setItem('mipaas_server_url', browserServerUrl);
@@ -435,7 +429,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
     }
 
     case 'login': {
-      const res = await fetch(`${server}/api/v1/auth/login`, {
+      const json = await fetchJson(`${server}/api/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -444,11 +438,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
           client: 'desktop',
           mfa_code: args.mfaCode || undefined,
         }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new CommandError(json?.error?.code || 'INVALID', json?.error?.message || json?.error || 'Sign-in failed.');
-      }
+      }, true);
       if (json.data?.mfa_required) {
         throw new CommandError('MFA_REQUIRED', 'Two-step verification required.');
       }
@@ -469,7 +459,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
     case 'logout': {
       try {
         if (browserToken) {
-          await fetch(`${server}/api/v1/auth/logout`, {
+          await checkedFetch(`${server}/api/v1/auth/logout`, {
             method: 'POST',
             headers: authHeaders,
           });
@@ -490,32 +480,28 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
     }
 
     case 'list_analyzers': {
-      const res = await fetch(`${server}/api/v1/doctor/analyzers`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/doctor/analyzers`, { headers: authHeaders });
       return { analyzers: json.data?.analyzers || json.data || [] } as T;
     }
 
     case 'analyze_study': {
-      const res = await fetch(`${server}/api/v1/doctor/studies/${args.id}/analyze`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/studies/${args.id}/analyze`, {
         method: 'POST',
         headers: authHeaders,
       });
-      const json = await res.json();
       return { study: json.data?.study || json.data } as T;
     }
 
     case 'analyze_waiting': {
-      const res = await fetch(`${server}/api/v1/doctor/studies/analyze`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/studies/analyze`, {
         method: 'POST',
         headers: authHeaders,
       });
-      const json = await res.json();
       return json.data as T;
     }
 
     case 'summary': {
-      const res = await fetch(`${server}/api/v1/doctor/summary`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/doctor/summary`, { headers: authHeaders });
       return json.data as T;
     }
 
@@ -523,38 +509,34 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
       const q = new URLSearchParams();
       if (args.filter) q.set('filter', String(args.filter));
       if (args.query) q.set('q', String(args.query));
-      const res = await fetch(`${server}/api/v1/doctor/studies?${q}`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/doctor/studies?${q}`, { headers: authHeaders });
       return { studies: json.data?.studies || json.data || [] } as T;
     }
 
     case 'get_study': {
-      const res = await fetch(`${server}/api/v1/doctor/studies/${args.id}`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/doctor/studies/${args.id}`, { headers: authHeaders });
       return { study: json.data?.study || json.data } as T;
     }
 
     case 'update_study': {
-      const res = await fetch(`${server}/api/v1/doctor/studies/${args.id}`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/studies/${args.id}`, {
         method: 'PATCH',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify(args.patch),
       });
-      const json = await res.json();
       return { study: json.data?.study || json.data } as T;
     }
 
     case 'sign_study': {
-      const res = await fetch(`${server}/api/v1/doctor/studies/${args.id}/sign`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/studies/${args.id}/sign`, {
         method: 'POST',
         headers: authHeaders,
       });
-      const json = await res.json();
       return { study: json.data?.study || json.data } as T;
     }
 
     case 'delete_study': {
-      await fetch(`${server}/api/v1/doctor/studies/${args.id}`, {
+      await checkedFetch(`${server}/api/v1/doctor/studies/${args.id}`, {
         method: 'DELETE',
         headers: authHeaders,
       });
@@ -562,7 +544,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
     }
 
     case 'study_image': {
-      const res = await fetch(`${server}/api/v1/doctor/studies/${args.id}/image?kind=${args.kind}`, {
+      const res = await checkedFetch(`${server}/api/v1/doctor/studies/${args.id}/image?kind=${args.kind}`, {
         headers: authHeaders,
       });
       const blob = await res.blob();
@@ -602,12 +584,11 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
       for (const [k, v] of Object.entries(fields)) {
         if (v != null) fd.append(k, v);
       }
-      const res = await fetch(`${server}/api/v1/doctor/studies`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/studies`, {
         method: 'POST',
         headers: authHeaders,
         body: fd,
       });
-      const json = await res.json();
       return { study: json.data?.study || json.data } as T;
     }
 
@@ -621,62 +602,55 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
     }
 
     case 'dashboard': {
-      const res = await fetch(`${server}/api/v1/doctor/dashboard`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/doctor/dashboard`, { headers: authHeaders });
       return json.data as T;
     }
 
     case 'doctor_profile': {
-      const res = await fetch(`${server}/api/v1/doctor/profile`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/doctor/profile`, { headers: authHeaders });
       return { user: json.data?.user || json.data } as T;
     }
 
     case 'list_patients': {
-      const res = await fetch(`${server}/api/v1/doctor/patients?status=${args.status}`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/doctor/patients?status=${args.status}`, { headers: authHeaders });
       return { patients: json.data?.patients || json.data || [] } as T;
     }
 
     case 'invite_patient': {
-      const res = await fetch(`${server}/api/v1/doctor/patients/invite`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/patients/invite`, {
         method: 'POST',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: args.email, message: args.message }),
       });
-      const json = await res.json();
       return { link: json.data?.link || json.data } as T;
     }
 
     case 'respond_patient': {
-      const res = await fetch(`${server}/api/v1/doctor/patients/${args.linkId}/respond`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/patients/${args.linkId}/respond`, {
         method: 'POST',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ accept: args.accept }),
       });
-      const json = await res.json();
       return { link: json.data?.link || json.data } as T;
     }
 
     case 'end_patient_link': {
-      const res = await fetch(`${server}/api/v1/doctor/patients/${args.linkId}`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/patients/${args.linkId}`, {
         method: 'DELETE',
         headers: authHeaders,
       });
-      const json = await res.json();
       return { link: json.data?.link || json.data } as T;
     }
 
     case 'patient_record': {
-      const res = await fetch(`${server}/api/v1/doctor/patients/${args.linkId}/record?days=${args.days ?? 30}`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/patients/${args.linkId}/record?days=${args.days ?? 30}`, {
         headers: authHeaders,
       });
-      const json = await res.json();
       return json.data as T;
     }
 
     case 'patient_xray_image': {
-      const res = await fetch(`${server}/api/v1/doctor/patients/${args.linkId}/xrays/${args.xrayId}/image?kind=${args.kind}`, {
+      const res = await checkedFetch(`${server}/api/v1/doctor/patients/${args.linkId}/xrays/${args.xrayId}/image?kind=${args.kind}`, {
         headers: authHeaders,
       });
       const blob = await res.blob();
@@ -689,7 +663,7 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
     }
 
     case 'review_xray': {
-      const res = await fetch(`${server}/api/v1/doctor/patients/${args.linkId}/xrays/${args.xrayId}/review`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/patients/${args.linkId}/xrays/${args.xrayId}/review`, {
         method: 'POST',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -698,12 +672,11 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
           urgency: args.urgency,
         }),
       });
-      const json = await res.json();
       return { review: json.data?.review || json.data } as T;
     }
 
     case 'save_patient_document': {
-      const res = await fetch(`${server}/api/v1/doctor/patients/${args.linkId}/documents/${args.docId}/file`, {
+      const res = await checkedFetch(`${server}/api/v1/doctor/patients/${args.linkId}/documents/${args.docId}/file`, {
         headers: authHeaders,
       });
       const blob = await res.blob();
@@ -715,13 +688,12 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
     }
 
     case 'list_consults': {
-      const res = await fetch(`${server}/api/v1/doctor/consults?status=${args.status || ''}`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/doctor/consults?status=${args.status || ''}`, { headers: authHeaders });
       return { consults: json.data?.consults || json.data || [] } as T;
     }
 
     case 'respond_consult': {
-      const res = await fetch(`${server}/api/v1/doctor/consults/${args.id}/respond`, {
+      const json = await fetchJson(`${server}/api/v1/doctor/consults/${args.id}/respond`, {
         method: 'POST',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -730,87 +702,76 @@ async function browserCall<T>(cmd: string, args: Record<string, unknown> = {}): 
           note: args.note,
         }),
       });
-      const json = await res.json();
       return { consult: json.data?.consult || json.data } as T;
     }
 
     case 'care_threads': {
-      const res = await fetch(`${server}/api/v1/care/messages/threads`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/care/messages/threads`, { headers: authHeaders });
       return { threads: json.data?.threads || json.data || [] } as T;
     }
 
     case 'care_messages': {
       const q = args.after ? `?after=${encodeURIComponent(String(args.after))}` : '';
-      const res = await fetch(`${server}/api/v1/care/messages/${args.linkId}${q}`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/care/messages/${args.linkId}${q}`, { headers: authHeaders });
       return json.data as T;
     }
 
     case 'send_care_message': {
-      const res = await fetch(`${server}/api/v1/care/messages/${args.linkId}`, {
+      const json = await fetchJson(`${server}/api/v1/care/messages/${args.linkId}`, {
         method: 'POST',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ body: args.body }),
       });
-      const json = await res.json();
       return { message: json.data?.message || json.data } as T;
     }
 
     case 'mark_thread_read': {
-      const res = await fetch(`${server}/api/v1/care/messages/${args.linkId}/read`, {
+      const json = await fetchJson(`${server}/api/v1/care/messages/${args.linkId}/read`, {
         method: 'POST',
         headers: authHeaders,
       });
-      const json = await res.json();
       return json.data as T;
     }
 
     case 'run_agent': {
-      const res = await fetch(`${server}/api/v1/agents/${args.key}/run`, {
+      const json = await fetchJson(`${server}/api/v1/agents/${args.key}/run`, {
         method: 'POST',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify(args.params || {}),
       });
-      const json = await res.json();
       return { run: json.data?.run || json.data } as T;
     }
 
     case 'agent_run': {
-      const res = await fetch(`${server}/api/v1/agents/runs/${args.id}`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/agents/runs/${args.id}`, { headers: authHeaders });
       return { run: json.data?.run || json.data } as T;
     }
 
     case 'review_agent_run': {
-      const res = await fetch(`${server}/api/v1/agents/runs/${args.id}/review`, {
+      const json = await fetchJson(`${server}/api/v1/agents/runs/${args.id}/review`, {
         method: 'POST',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ decision: args.decision, final_text: args.finalText }),
       });
-      const json = await res.json();
       return { run: json.data?.run || json.data } as T;
     }
 
     case 'notifications': {
-      const res = await fetch(`${server}/api/v1/notifications`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/notifications`, { headers: authHeaders });
       return { notifications: json.data?.notifications || json.data || [], unread: json.data?.unread || 0 } as T;
     }
 
     case 'notification_badge': {
-      const res = await fetch(`${server}/api/v1/notifications/badge`, { headers: authHeaders });
-      const json = await res.json();
+      const json = await fetchJson(`${server}/api/v1/notifications/badge`, { headers: authHeaders });
       return json.data as T;
     }
 
     case 'mark_notifications_read': {
-      const res = await fetch(`${server}/api/v1/notifications/read`, {
+      const json = await fetchJson(`${server}/api/v1/notifications/read`, {
         method: 'POST',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: args.id }),
       });
-      const json = await res.json();
       return json.data as T;
     }
 
