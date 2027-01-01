@@ -86,8 +86,18 @@ export default function HomeNav() {
         setSheet(false);
       }
     };
+    const onDown = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setMenu(null);
+      }
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+      window.clearTimeout(closeTimer.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -102,6 +112,7 @@ export default function HomeNav() {
     setMenu(key);
   };
   const scheduleClose = () => {
+    window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(() => setMenu(null), 140);
   };
 
