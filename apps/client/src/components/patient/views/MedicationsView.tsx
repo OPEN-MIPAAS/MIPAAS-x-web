@@ -107,8 +107,14 @@ function AddMedication({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
     }
   }
 
+  function handleOpenChange(next: boolean) {
+    if (!next && pending) return;
+    if (!next) reset();
+    onOpenChange(next);
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t('patient.meds.add')}</DialogTitle>
@@ -117,7 +123,18 @@ function AddMedication({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
         <form onSubmit={submit} noValidate>
           <FieldGroup className="gap-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <TextInput label={t('patient.meds.name')} placeholder={t('patient.meds.namePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} required autoFocus maxLength={150} />
+              <TextInput
+                label={t('patient.meds.name')}
+                placeholder={t('patient.meds.namePlaceholder')}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (error && e.target.value.trim()) setError(null);
+                }}
+                required
+                autoFocus
+                maxLength={150}
+              />
               <TextInput label={t('patient.meds.dosage')} placeholder={t('patient.meds.dosagePlaceholder')} value={dosage} onChange={(e) => setDosage(e.target.value)} maxLength={100} />
             </div>
             <FieldSet>
@@ -163,7 +180,7 @@ function AddMedication({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
             )}
           </FieldGroup>
           <DialogFooter className="mt-6">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" disabled={pending} onClick={() => handleOpenChange(false)}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={pending}>
