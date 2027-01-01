@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/lib/auth/SessionProvider';
 import { AuthApiError, authApi, phoneChannelName, type DeviceSession, type PhoneChannel } from '@/lib/auth/api';
 import { agentsApi } from '@/lib/agents/api';
@@ -109,6 +109,8 @@ function SetupQr({ uri, label }: { uri: string; label: string }) {
 function RecoveryCodes({ codes }: { codes: string[] }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   return (
     <div className="rounded-control border border-[var(--h-border)] bg-[var(--h-surface-2)] p-4">
       <p className="text-body font-medium text-[var(--h-text)]">{t('security.recoveryTitle')}</p>
@@ -124,8 +126,11 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(codes.join('\n'));
+            window.clearTimeout(timer.current);
             setCopied(true);
+            timer.current = window.setTimeout(() => setCopied(false), 2000);
           } catch {
+            window.clearTimeout(timer.current);
             setCopied(false);
           }
         }}
@@ -165,6 +170,14 @@ export function TwoStep() {
       setPending(false);
     }
   }
+
+  const cancel = () => {
+    setMode('idle');
+    setSetup(null);
+    setCode('');
+    setPassword('');
+    setProblem(null);
+  };
 
   const begin = () => run(async () => setSetup(await authApi.mfaSetup()));
   const enable = (e: React.FormEvent) => {
@@ -242,7 +255,7 @@ export function TwoStep() {
                 <Button type="submit" pending={pending}>
                   {t('security.recoveryNew')}
                 </Button>
-                <Button tone="ghost" onClick={() => setMode('idle')}>
+                <Button tone="ghost" onClick={cancel}>
                   {t('common.cancel')}
                 </Button>
               </div>
@@ -264,7 +277,7 @@ export function TwoStep() {
                 <Button type="submit" pending={pending}>
                   {t('security.mfaTurnOff')}
                 </Button>
-                <Button tone="ghost" onClick={() => setMode('idle')}>
+                <Button tone="ghost" onClick={cancel}>
                   {t('common.cancel')}
                 </Button>
               </div>
@@ -294,7 +307,7 @@ export function TwoStep() {
             <Button type="submit" pending={pending}>
               {t('security.mfaTurnOn')}
             </Button>
-            <Button tone="ghost" onClick={() => setSetup(null)}>
+            <Button tone="ghost" onClick={cancel}>
               {t('common.cancel')}
             </Button>
           </div>
