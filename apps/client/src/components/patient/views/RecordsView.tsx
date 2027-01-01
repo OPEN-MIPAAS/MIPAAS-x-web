@@ -36,6 +36,33 @@ function UploadDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenCha
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function reset() {
+    setFile(null);
+    setTitle('');
+    setCategory('lab_report');
+    setDate(localISODate());
+    setProvider('');
+    setNotes('');
+    setError(null);
+    if (fileRef.current) fileRef.current.value = '';
+  }
+
+  function handleOpenChange(next: boolean) {
+    if (!next) reset();
+    onOpenChange(next);
+  }
+
+  function pickFile(picked: File | null) {
+    if (picked && picked.size > MAX_BYTES) {
+      setFile(null);
+      if (fileRef.current) fileRef.current.value = '';
+      setError(t('patient.records.fileHint'));
+      return;
+    }
+    setFile(picked);
+    setError(null);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!file || file.size > MAX_BYTES) {
@@ -53,11 +80,7 @@ function UploadDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenCha
     if (notes.trim()) form.append('notes', notes.trim());
     try {
       await patientApi.uploadDocument(form);
-      setFile(null);
-      setTitle('');
-      setProvider('');
-      setNotes('');
-      if (fileRef.current) fileRef.current.value = '';
+      reset();
       onDone();
     } catch (err) {
       setError(errText(err));
@@ -67,7 +90,7 @@ function UploadDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenCha
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t('patient.records.upload')}</DialogTitle>
@@ -78,7 +101,7 @@ function UploadDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenCha
             <Field className="gap-2">
               <FieldLabel htmlFor="record-file">{t('patient.records.file')}</FieldLabel>
               <div className="flex flex-wrap items-center gap-3">
-                <input ref={fileRef} id="record-file" type="file" accept={ACCEPT} className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                <input ref={fileRef} id="record-file" type="file" accept={ACCEPT} className="sr-only" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
                 <Button variant="outline" onClick={() => fileRef.current?.click()}>
                   {file ? t('patient.xray.change') : t('patient.xray.choose')}
                 </Button>
@@ -111,7 +134,7 @@ function UploadDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenCha
             )}
           </FieldGroup>
           <DialogFooter className="mt-6">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={() => handleOpenChange(false)}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={pending}>
