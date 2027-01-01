@@ -72,13 +72,27 @@ export default function NotificationBell({
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const mounted = useRef(true);
+  const loadSeq = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
-      setItems((await careApi.notifications({ limit: 30 })).notifications);
+      const { notifications } = await careApi.notifications({ limit: 30 });
+      if (!mounted.current || seq !== loadSeq.current) return;
+      setItems(notifications);
       setFailed(false);
     } catch {
+      if (!mounted.current || seq !== loadSeq.current) return;
       setFailed(true);
     }
   }, []);
@@ -111,8 +125,10 @@ export default function NotificationBell({
       } catch {
         // non-fatal: it stays unread on the server and shows again next time
       }
+      if (!mounted.current) return;
       onChanged();
     }
+    if (!mounted.current) return;
     // Only follow same-site paths that exist in this portal.
     if (n.link && n.link.startsWith('/') && !n.link.startsWith('//')) {
       setOpen(false);
@@ -121,12 +137,18 @@ export default function NotificationBell({
   }
 
   async function markAll() {
+    if (markingAll) return;
+    setMarkingAll(true);
     try {
       await careApi.markAllRead();
+      if (!mounted.current) return;
       await load();
+      if (!mounted.current) return;
       onChanged();
     } catch {
-      setFailed(true);
+      if (mounted.current) setFailed(true);
+    } finally {
+      if (mounted.current) setMarkingAll(false);
     }
   }
 
@@ -169,7 +191,12 @@ export default function NotificationBell({
           <div className="flex items-center justify-between gap-3 border-b border-[var(--h-hairline)] px-4 py-3">
             <p className="text-[16px] font-medium text-[var(--h-text)]">{t('notify.title')}</p>
             {items?.some((n) => !n.read_at) && (
-              <button type="button" onClick={markAll} className="rounded-[8px] px-2 py-1 text-meta text-[var(--h-muted)] hover:bg-white/[0.06] hover:text-white">
+              <button
+                type="button"
+                disabled={markingAll}
+                onClick={markAll}
+                className="rounded-[8px] px-2 py-1 text-meta text-[var(--h-muted)] hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
+              >
                 {t('notify.markAll')}
               </button>
             )}
