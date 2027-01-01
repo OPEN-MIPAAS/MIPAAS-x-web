@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type CareLink, type Doctor, type PatientFilter } from '../../api';
 import { fmtDate } from '../../format';
 import { Icon, Spinner } from '../ui';
@@ -26,12 +26,23 @@ function ConnectPanel({ onError, onInvited }: { onError: OnError; onInvited: () 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
   useEffect(() => {
+    let cancelled = false;
     api.doctorProfile().then(
-      (r) => setProfile(r.user),
-      (err) => void onError(err),
+      (r) => {
+        if (!cancelled) setProfile(r.user);
+      },
+      (err) => {
+        if (!cancelled) void onError(err);
+      },
     );
+    return () => {
+      cancelled = true;
+    };
   }, [onError]);
 
   async function invite(e: React.FormEvent) {
@@ -78,10 +89,15 @@ function ConnectPanel({ onError, onInvited }: { onError: OnError; onInvited: () 
               </p>
             </div>
             <button
+              type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => {
                 navigator.clipboard.writeText(code).then(
-                  () => setCopied(true),
+                  () => {
+                    setCopied(true);
+                    window.clearTimeout(copyTimer.current);
+                    copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
+                  },
                   () => setCopied(false),
                 );
               }}
@@ -178,10 +194,10 @@ function PendingPanel({ link, onError, onChanged }: { link: CareLink; onError: O
               <ScopePills scopes={link.scopes} />
             </div>
             <div className="row">
-              <button className="btn btn-light" disabled={busy !== null} onClick={() => run('accept', () => api.respondPatient(link.id, true), 'Patient connected', 'active')}>
+              <button type="button" className="btn btn-light" disabled={busy !== null} onClick={() => run('accept', () => api.respondPatient(link.id, true), 'Patient connected', 'active')}>
                 {busy === 'accept' && <Spinner />} Accept
               </button>
-              <button className="btn btn-ghost" disabled={busy !== null} onClick={() => run('decline', () => api.respondPatient(link.id, false), 'Request declined', 'pending')}>
+              <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={() => run('decline', () => api.respondPatient(link.id, false), 'Request declined', 'pending')}>
                 {busy === 'decline' && <Spinner />} Decline
               </button>
             </div>
@@ -192,7 +208,7 @@ function PendingPanel({ link, onError, onChanged }: { link: CareLink; onError: O
               Waiting for the patient to accept and choose what to share.
             </p>
             <div>
-              <button className="btn btn-danger btn-sm" disabled={busy !== null} onClick={() => run('cancel', () => api.endPatientLink(link.id), 'Invitation cancelled', 'pending')}>
+              <button type="button" className="btn btn-danger btn-sm" disabled={busy !== null} onClick={() => run('cancel', () => api.endPatientLink(link.id), 'Invitation cancelled', 'pending')}>
                 {busy === 'cancel' && <Spinner />} Cancel invitation
               </button>
             </div>
@@ -223,12 +239,25 @@ export default function Patients({
   const [links, setLinks] = useState<CareLink[] | null>(null);
   const [selected, setSelected] = useState<string | null>(initial?.linkId ?? null);
   const [listError, setListError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  const refreshSeq = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
     try {
-      setLinks((await api.listPatients(filter)).patients);
+      const { patients } = await api.listPatients(filter);
+      if (!mounted.current || seq !== refreshSeq.current) return;
+      setLinks(patients);
       setListError(null);
     } catch (err) {
+      if (!mounted.current || seq !== refreshSeq.current) return;
       setListError(onError(err));
     }
   }, [filter, onError]);
@@ -250,12 +279,13 @@ export default function Patients({
     <>
       <nav className="rail" aria-label="Patients">
         <div className="rail-head">
-          <button className="btn btn-light" onClick={() => setSelected(null)}>
+          <button type="button" className="btn btn-light" onClick={() => setSelected(null)}>
             <Icon name="plus" /> Connect a patient
           </button>
           <div className="tabs tabs-3" role="tablist" aria-label="Filter patients">
             {TABS.map((t) => (
               <button
+                type="button"
                 key={t.key}
                 className="tab"
                 role="tab"
@@ -274,7 +304,7 @@ export default function Patients({
           {listError ? (
             <div className="empty">
               <div className="alert alert-error">{listError}</div>
-              <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => void refresh()}>
+              <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => void refresh()}>
                 <Icon name="refresh" /> Retry
               </button>
             </div>
@@ -290,7 +320,7 @@ export default function Patients({
             </p>
           ) : (
             links.map((l) => (
-              <button key={l.id} className="wl-item" aria-current={selected === l.id ? 'true' : undefined} onClick={() => setSelected(l.id)}>
+              <button type="button" key={l.id} className="wl-item" aria-current={selected === l.id ? 'true' : undefined} onClick={() => setSelected(l.id)}>
                 <span className="wl-thumb" style={{ background: 'var(--s2)', fontSize: 12, fontWeight: 700 }}>
                   {initials(patientName(l))}
                 </span>
