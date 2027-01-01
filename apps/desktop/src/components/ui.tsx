@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Severity } from '../api';
 import { SEVERITY } from '../format';
 
@@ -58,16 +58,21 @@ export function Modal({
   actions: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     ref.current?.querySelector<HTMLElement>('button, textarea, input')?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
   }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" ref={ref}>
-        <h3 id="modal-title">{title}</h3>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
+        <h3 id={titleId}>{title}</h3>
         <div style={{ color: 'var(--text-2)', lineHeight: 1.5 }}>{children}</div>
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: 18 }}>
           {actions}
@@ -80,6 +85,7 @@ export function Modal({
 export function useToast() {
   const [msg, setMsg] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const show = useCallback((m: string) => {
     window.clearTimeout(timer.current);
     setMsg(m);
