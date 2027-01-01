@@ -85,7 +85,16 @@ export default function AssistantDock({ open, onOpenChange: setOpen }: { open: b
   const fileInput = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
+  const mounted = useRef(true);
+  const epoch = useRef(0);
   const inputId = useId();
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -137,21 +146,25 @@ export default function AssistantDock({ open, onOpenChange: setOpen }: { open: b
       notice(t('patient.assistant.errors.tooLarge'), true);
       return;
     }
+    const currentEpoch = epoch.current;
     setUploading(true);
     try {
       const up = await assistantApi.upload(file);
+      if (!mounted.current || currentEpoch !== epoch.current) return;
       setAttachment({ ...up, name: file.name });
       input.current?.focus();
     } catch (err) {
+      if (!mounted.current || currentEpoch !== epoch.current) return;
       notice(errorText(err, true), true);
     } finally {
-      setUploading(false);
+      if (mounted.current && currentEpoch === epoch.current) setUploading(false);
     }
   }
 
   async function send() {
     const typed = draft.trim();
     if ((!typed && !attachment) || sending || uploading) return;
+    const currentEpoch = epoch.current;
     const upload = attachment;
     const text = typed || t('patient.assistant.xrayDefault');
     const userId = nextId();
@@ -163,6 +176,7 @@ export default function AssistantDock({ open, onOpenChange: setOpen }: { open: b
     setSending(true);
     try {
       const res = await assistantApi.chat({ conversation_id: conversationId, message: text, language, upload_id: upload?.upload_id });
+      if (!mounted.current || currentEpoch !== epoch.current) return;
       setConversationId(res.conversation_id);
       setMessages((m) => [
         ...m,
@@ -170,33 +184,41 @@ export default function AssistantDock({ open, onOpenChange: setOpen }: { open: b
         { id: nextId(), role: 'assistant', text: res.reply || t('patient.assistant.emptyReply'), language, attachments: res.attachments },
       ]);
     } catch (err) {
+      if (!mounted.current || currentEpoch !== epoch.current) return;
       // Give the patient their message back so they can try again.
       setMessages((m) => [...m.filter((x) => x.id !== userId), { id: nextId(), role: 'notice', text: errorText(err), error: true }]);
       setDraft(typed);
       setAttachment(upload);
     } finally {
-      setSending(false);
+      if (mounted.current && currentEpoch === epoch.current) setSending(false);
     }
   }
 
   async function listen(id: string, text: string, language: Locale) {
+    const currentEpoch = epoch.current;
     const patch = (fields: { audio?: string; speaking: boolean }) =>
       setMessages((m) => m.map((x) => (x.id === id && x.role === 'assistant' ? { ...x, ...fields } : x)));
     patch({ speaking: true });
     try {
       const { audio } = await assistantApi.speak(text, language);
+      if (!mounted.current || currentEpoch !== epoch.current) return;
       patch({ audio, speaking: false });
     } catch (err) {
+      if (!mounted.current || currentEpoch !== epoch.current) return;
       patch({ speaking: false });
       notice(errorText(err), true);
     }
   }
 
   function reset() {
+    epoch.current += 1;
     setMessages([]);
     setConversationId(null);
     setDraft('');
     setAttachment(null);
+    setUploading(false);
+    setSending(false);
+    if (input.current) input.current.style.height = '';
   }
 
   const canSend = (draft.trim() !== '' || attachment !== null) && !sending && !uploading;
@@ -216,7 +238,7 @@ export default function AssistantDock({ open, onOpenChange: setOpen }: { open: b
               <h2 className="text-[16px] font-medium text-[var(--h-text)]">{t('patient.assistant.title')}</h2>
               <p className="mt-0.5 text-[12px] leading-[17px] text-[var(--h-muted)]">{t('patient.assistant.disclaimer')}</p>
             </div>
-            <IconButton label={t('patient.assistant.newChat')} onClick={reset} disabled={sending || messages.length === 0} className="disabled:opacity-40">
+            <IconButton label={t('patient.assistant.newChat')} onClick={reset} disabled={sending || uploading || messages.length === 0} className="disabled:opacity-40">
               {Icon.plus}
             </IconButton>
             <IconButton label={t('patient.assistant.close')} onClick={() => setOpen(false)}>
