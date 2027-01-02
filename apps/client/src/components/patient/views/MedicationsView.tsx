@@ -85,6 +85,11 @@ function AddMedication({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
     onOpenChange(next);
   }
 
+  function handleOpenChange(next: boolean) {
+    if (!next) reset();
+    onOpenChange(next);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
