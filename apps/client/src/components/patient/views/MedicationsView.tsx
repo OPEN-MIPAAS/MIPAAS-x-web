@@ -80,6 +80,11 @@ function AddMedication({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
     setError(null);
   }
 
+  function handleOpenChange(next: boolean) {
+    if (!next) reset();
+    onOpenChange(next);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
@@ -108,7 +113,7 @@ function AddMedication({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t('patient.meds.add')}</DialogTitle>
@@ -163,7 +168,7 @@ function AddMedication({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
             )}
           </FieldGroup>
           <DialogFooter className="mt-6">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={() => handleOpenChange(false)}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={pending}>
