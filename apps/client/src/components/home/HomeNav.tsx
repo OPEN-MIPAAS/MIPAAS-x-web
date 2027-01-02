@@ -80,15 +80,42 @@ export default function HomeNav() {
   const closeTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
+    return () => {
+      window.clearTimeout(closeTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        window.clearTimeout(closeTimer.current);
+        setMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [menu]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMenu(null);
         setSheet(false);
       }
     };
+    const onDown = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) setMenu(null);
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
   }, []);
+
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
   useEffect(() => {
     document.documentElement.style.overflow = sheet ? 'hidden' : '';
@@ -102,6 +129,7 @@ export default function HomeNav() {
     setMenu(key);
   };
   const scheduleClose = () => {
+    window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(() => setMenu(null), 140);
   };
 
@@ -182,14 +210,14 @@ export default function HomeNav() {
               {trigger('services', t('nav.services'))}
               <Link
                 href="/#platform"
-                onMouseEnter={() => setMenu(null)}
+                onMouseEnter={() => { window.clearTimeout(closeTimer.current); setMenu(null); }}
                 className="flex h-[42px] items-center rounded-[11px] px-[18px] text-[15px] font-medium text-[var(--h-text-2)] transition-colors hover:bg-white/[0.06] hover:text-white"
               >
                 {t('nav.platform')}
               </Link>
               <Link
                 href="/#how-it-works"
-                onMouseEnter={() => setMenu(null)}
+                onMouseEnter={() => { window.clearTimeout(closeTimer.current); setMenu(null); }}
                 className="flex h-[42px] items-center rounded-[11px] px-[18px] text-[15px] font-medium text-[var(--h-text-2)] transition-colors hover:bg-white/[0.06] hover:text-white"
               >
                 {t('nav.howItWorks')}
