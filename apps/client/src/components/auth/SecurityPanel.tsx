@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/lib/auth/SessionProvider';
 import { AuthApiError, authApi, phoneChannelName, type DeviceSession, type PhoneChannel } from '@/lib/auth/api';
 import { agentsApi } from '@/lib/agents/api';
