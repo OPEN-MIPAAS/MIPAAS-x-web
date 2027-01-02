@@ -72,13 +72,21 @@ export default function NotificationBell({
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
+  const loadSeq = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
   const root = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
-      setItems((await careApi.notifications({ limit: 30 })).notifications);
+      const res = (await careApi.notifications({ limit: 30 })).notifications;
+      if (!mounted.current || seq !== loadSeq.current) return;
+      setItems(res);
       setFailed(false);
     } catch {
+      if (!mounted.current || seq !== loadSeq.current) return;
       setFailed(true);
     }
   }, []);
@@ -121,12 +129,16 @@ export default function NotificationBell({
   }
 
   async function markAll() {
+    if (markingAll) return;
+    setMarkingAll(true);
     try {
       await careApi.markAllRead();
       await load();
-      onChanged();
+      if (mounted.current) onChanged();
     } catch {
-      setFailed(true);
+      if (mounted.current) setFailed(true);
+    } finally {
+      if (mounted.current) setMarkingAll(false);
     }
   }
 
