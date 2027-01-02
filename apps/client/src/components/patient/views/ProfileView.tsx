@@ -182,7 +182,7 @@ function HealthDetails() {
             </Alert>
           )}
           {edits && (
-            <Button type="button" variant="ghost" onClick={() => setEdits(null)}>
+            <Button type="button" variant="ghost" onClick={() => { setEdits(null); setFormError(null); }}>
               {t('common.cancel')}
             </Button>
           )}
